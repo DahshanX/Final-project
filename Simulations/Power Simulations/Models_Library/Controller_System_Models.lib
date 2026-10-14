@@ -1,0 +1,24 @@
+* =====================================================================
+* Controller System Component Library
+* =====================================================================
+
+* --- Discrete Components ---
+* SS34 Schottky diode
+.model SS34 D(Is=809.6u N=1.00 Rs=8.203m Ikf=18.287u Cjo=1.0854n M=451.7m Vj=390.5m Bv=40 Ibv=250u Eg=680m Iave=3 Vpk=40 mfg=Fairchild type=Schottky)
+* KCD11-101 SPST rocker switch (2-terminal, ideal contact)
+* STATE=1 -> closed (ON), STATE=0 -> open (OFF)
+.SUBCKT KCD11_101 1 2 PARAMS: STATE=1
+S1 1 2 ctrl 0 SWMOD
+Vc ctrl 0 {STATE}
+.MODEL SWMOD SW(Ron=20m Roff=100Meg Vt=0.5 Vh=-0.1)
+.ENDS KCD11_101
+
+* --- Integrated Circuits ---
+* AMS1117-3.3 behavioral model: 3.3 V, ~1.1 V dropout, ~5 mA quiescent current
+* Pins: 1=GND  2=VOUT  3=VIN
+* Does NOT model transient response, PSRR, current limit or thermal shutdown.
+.SUBCKT AMS1117_33 1 2 3
+B1   5 1 V=min(3.3, max(V(3,1)-1.1, 0))
+Rout 5 2 0.05
+Bin  3 1 I=I(Rout)+5m
+.ENDS AMS1117_33

@@ -1,0 +1,23 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal -64 -48 64 48
+TEXT 0 -30 Center 1 AMS1117
+TEXT 0 -12 Center 1 3.3V LDO
+TEXT -58 0 Left 1 VIN
+TEXT 58 0 Right 1 VOUT
+TEXT 0 34 Center 1 GND
+WINDOW 0 0 -60 Center 2
+WINDOW 3 0 64 Center 2
+SYMATTR Prefix X
+SYMATTR Value AMS1117_33
+SYMATTR ModelFile ../Models_Library/Controller_System_Models.lib
+SYMATTR Description AMS1117 3.3V 1A LDO Linear Regulator
+PIN -64 0 NONE 0
+PINATTR PinName VIN
+PINATTR SpiceOrder 3
+PIN 64 0 NONE 0
+PINATTR PinName VOUT
+PINATTR SpiceOrder 2
+PIN 0 48 NONE 0
+PINATTR PinName GND
+PINATTR SpiceOrder 1

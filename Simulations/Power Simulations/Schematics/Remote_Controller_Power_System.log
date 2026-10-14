@@ -1,0 +1,21 @@
+LTspice 26.1.1 for Windows
+Circuit: C:\Users\Mux\Documents\GitHub\Final-project\Simulations\Power Simulations\Schematics\Remote_Controller_Power_System.net
+Start Time: Wed Oct 14 21:03:16 2026
+solver = Normal
+Maximum thread count: 16
+tnom = 27
+temp = 27
+method = trap
+Total elapsed time: 0.064 seconds.
+Total iterations: 1218
+
+Files loaded:
+C:\Users\Mux\Documents\GitHub\Final-project\Simulations\Power Simulations\Schematics\Remote_Controller_Power_System.net
+C:\Users\Mux\AppData\Local\LTspice\lib\cmp\standard.dio
+C:\Users\Mux\Documents\GitHub\Final-project\Simulations\Power Simulations\Models_Library\Controller_System_Models.lib
+
+vin_nom: V(vin)=4.9998998642 at 5
+vreg_in: V(vreg_in)=4.80762386322 at 5
+vout_nom: V(vout)=3.29999995232 at 5
+v_diode: V(vin)-V(vreg_in)=0.192276000977 at 5
+v_ldo: V(vreg_in)-V(vout)=1.5076239109 at 5
