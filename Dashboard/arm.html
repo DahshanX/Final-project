@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!-- PAGE 2 of 3: Robotic arm and macros -->
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard · Robotic arm &amp; macros</title>
+
+  <!-- Same shared stylesheet as the other pages -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <!-- HEADER: same as the other pages. Only the "active" tab is different. -->
+  <header>
+    <h1>IoT Monitoring &amp; Robotic Arm</h1>
+
+    <p class="device-status">
+      Gateway <span class="status ok">Online</span>
+      Server <span class="status ok">Online</span>
+      Sensor node <span class="status ok">Online</span>
+      Arm <span class="status warning">Warning</span>
+      <span class="last-update">Last update: 22:29</span>
+    </p>
+
+    <div class="tabs">
+      <a href="index.html" class="tab">Sensor readings</a>
+      <a href="arm.html" class="tab active">Robotic arm &amp; macros</a>
+      <a href="camera.html" class="tab">Camera</a>
+    </div>
+  </header>
+
+  <!-- MAIN: arm on the left, macros on the right -->
+  <main>
+    <div class="two-columns">
+
+      <!-- LEFT: the arm's joints, gyroscope and controls -->
+      <div class="column left box">
+        <h2>Robotic arm</h2>
+
+        <!-- Each joint: angle, motor current, and a status word -->
+        <ul>
+          <li>Joint 1 (base): 45° · 0.76 A <span class="status ok">OK</span></li>
+          <li>Joint 2 (shoulder): 72° · 1.72 A <span class="status warning">High current</span></li>
+          <li>Joint 3 (elbow): 110° · 1.04 A <span class="status ok">OK</span></li>
+          <li>Joint 4 (wrist pitch): 15° · 0.48 A <span class="status ok">OK</span></li>
+          <li>Joint 5 (wrist roll): 90° · 0.35 A <span class="status ok">OK</span></li>
+          <li>Gripper: Closed</li>
+        </ul>
+
+        <h3 class="spaced-title">Gyroscope (°/s)</h3>
+        <p>X: 1.4 &nbsp; Y: -0.6 &nbsp; Z: 12.8</p>
+
+        <!-- Control buttons ("#" means they go nowhere for now) -->
+        <a href="#" class="button">Home</a>
+        <a href="#" class="button">Open gripper</a>
+        <a href="#" class="button">Close gripper</a>
+
+        <a href="#" class="stop-button">STOP</a>
+      </div>
+
+      <!-- RIGHT: saved macros (recorded arm movements) -->
+      <div class="column box">
+        <h2>Macros</h2>
+        <p class="note">A macro is a movement we recorded from the arm's gyro readings. Replay runs it again.</p>
+
+        <ul>
+          <li>Pick and place (12 steps) <a href="#" class="button small-button">Replay</a></li>
+          <li>Wave (6 steps) <a href="#" class="button small-button">Replay</a></li>
+          <li>Stack blocks (20 steps) <a href="#" class="button small-button">Replay</a></li>
+        </ul>
+
+        <a href="#" class="button">Record new macro</a>
+      </div>
+
+    </div>
+  </main>
+
+  <footer>
+    <p>Sample data for now. Built with plain HTML and CSS.</p>
+  </footer>
+
+</body>
+</html>
