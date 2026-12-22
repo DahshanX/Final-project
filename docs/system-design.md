@@ -64,8 +64,8 @@ Uses the existing `Packet` from the remote firmware (8 bytes):
 | `0x101` | Joint currents A | motors → gateway | 2 Hz | 4 × uint16 mA: joints 1–4 |
 | `0x102` | Joint currents B | motors → gateway | 2 Hz | 2 × uint16 mA: joint 5, gripper · `[4–5]` fault bits |
 | `0x103` | Gyroscope | motors → gateway | 10 Hz | 3 × int16 (0.1 °/s): X, Y, Z |
-| `0x200` | Environment | sensor → gateway | 1 Hz | int16 temp (0.01 °C), uint16 humidity (0.01 %), uint16 distance (mm) |
-| `0x201` | Power | sensor → gateway | 1 Hz | uint16 voltage (mV), uint16 current (mA), `[4]` motor status |
+| `0x104` | Arm power | motors → gateway | 1 Hz | uint16 voltage (mV), uint16 total motor current (mA), int16 arm temp (0.01 °C), `[6]` motor status |
+| `0x200` | Environment | sensor → gateway | every 2 s | int16 air temp (0.01 °C), uint16 humidity, uint16 gas, uint16 air quality (all 0.01 %) |
 | `0x700 + node` | Heartbeat | every node | 1 Hz | `[0]` state (0 ok, 1 warning, 2 error), `[1]` uptime (min, wraps) |
 
 **Arm actions (`0x011`, byte 0):** `1` home · `2` open gripper · `3` close gripper · `4` replay macro (arg = macro id) · `5` start recording · `6` stop recording
@@ -77,6 +77,33 @@ Uses the existing `Packet` from the remote firmware (8 bytes):
 1. **E-STOP active** → nothing moves until an `E-STOP clear` arrives.
 2. **Remote active** (sticks moved in the last 2 s) → the remote controls the arm. Site movement commands are refused (result `1`).
 3. **Otherwise** → site commands and macros are allowed.
+
+### Sensors
+
+| Sensor | Measures | Where | Connects by |
+|---|---|---|---|
+| MPU6050 | Arm rotation and acceleration | on the arm | I2C |
+| DS18B20 | Arm temperature | on the arm | 1-Wire (4.7 kΩ pull-up to 3.3 V) |
+| 6 × INA219 | Current of each motor (5 joints + gripper), and supply voltage | board | I2C |
+| DHT22 | Air temperature and humidity | board | one data pin, read every 2 s at most |
+| MQ5 | Flammable gas, as a 0–100 % level | board | analog, through a voltage divider |
+| MQ135 | Air quality, as a 0–100 % level (lower is better) | board | analog, through a voltage divider |
+
+- **INA219 addresses:** common modules have solder pads for only 4 addresses. Put 3 on each of the ESP32's two I2C buses.
+- The **motors node reads all 6 INA219s**, so it can stop the arm itself on over-current. The sensor node reads the DHT22, MQ5 and MQ135.
+- The dashboard's voltage and total current come from the INA219s.
+
+### Servo limits (MG996R at 6 V)
+
+| Value | Warning | Danger |
+|---|---|---|
+| Servo voltage | below 5.5 V or above 6.6 V | below 4.8 V or above 7.2 V |
+| Current of one motor | above 1.5 A | above 2.2 A |
+| Total motor current | above 6 A | above 10 A |
+
+- One MG996R draws roughly 0.5–0.9 A moving and 2.5 A stalled. Starting values: tune them on the real arm.
+- Stop the arm only if a motor stays in danger for about 0.5 s, because servos spike briefly when they start.
+- All 6 stalled at once is about 15 A, so size the 6 V supply and wiring for that.
 
 ### 3.3 Wiring
 
@@ -96,10 +123,10 @@ Uses the existing `Packet` from the remote firmware (8 bytes):
 
 | Topic | QoS | Retained | Rate | Example |
 |---|---|---|---|---|
-| `servosphere/sensors/env` | 0 | no | 1 Hz | `{"ts":…,"temp":27.4,"hum":48,"dist":34}` |
-| `servosphere/sensors/power` | 0 | no | 1 Hz | `{"ts":…,"volt":12.1,"curr":1.82,"motor":"running"}` |
+| `servosphere/sensors/env` | 0 | no | every 2 s | `{"ts":…,"temp":27.4,"hum":48,"gas":12,"air":20}`, leave out a value if its sensor fails |
+| `servosphere/sensors/power` | 0 | no | 1 Hz | `{"ts":…,"volt":6.0,"curr":1.82,"motor":"running"}` |
 | `servosphere/arm/state` | 0 | no | 10 Hz | `{"ts":…,"angles":[45,72,110,15,90,0],"mode":1,"slow":false,"parking":false,"source":"remote"}` |
-| `servosphere/arm/telemetry` | 0 | no | 2 Hz | `{"ts":…,"currents":[0.76,1.72,1.04,0.48,0.35,0.2],"gyro":[1.4,-0.6,12.8],"faults":[]}` |
+| `servosphere/arm/telemetry` | 0 | no | 2 Hz | `{"ts":…,"currents":[0.76,1.72,1.04,0.48,0.35,0.2],"gyro":[1.4,-0.6,12.8],"temp":31.5,"faults":[]}` |
 | `servosphere/status/<node>` | 1 | **yes** | on change | `{"state":"online"}` · nodes: `gateway`, `motors`, `sensor` |
 | `servosphere/arm/ack` | 1 | no | on event | `{"id":"c-1042","ok":true}` |
 
@@ -140,9 +167,9 @@ The gateway turns each of these into the matching CAN message (section 3).
 
 **Accounts:** one account per person.
 - Login: `POST /api/login` with username + password → session cookie (HTTP-only, secure). `POST /api/logout`.
-- Passwords stored as **bcrypt** hashes, never plain text.
+- Passwords stored as **argon2** hashes, never plain text.
 - **Roles:** `viewer` (watch only) and `operator` (can control the arm). Accounts are created by an admin, with no public sign-up.
-- Every arm command is saved in `commands` with the user who sent it.
+- Every arm command is saved in `audit_log` with the user who sent it.
 - Control endpoints **require an operator login**. Viewing pages can stay public.
 
 **Macros (stored on the server):**
@@ -157,13 +184,16 @@ The gateway turns each of these into the matching CAN message (section 3).
 
 | Table | Columns |
 |---|---|
-| `users` | `id`, `username`, `password_hash`, `role` (viewer/operator/admin), `created_at` |
-| `readings` | `ts`, `sensor` (temp/hum/volt/curr/dist), `value` |
-| `arm_state` | `ts`, `angles` (int[6]), `currents` (real[6]), `gyro` (real[3]), `source`, `faults` |
+| `users` | `id`, `username`, `password_hash`, `role` (viewer/operator/admin), `active`, `created_at` |
+| `devices` | `id`, `name`, `label`, `kind`, `created_at` |
+| `readings` | `device_id`, `ts` (server time), `payload` (jsonb, e.g. `{"temp":27.4,"hum":48,"gas":12,"air":20}`) |
+| `arm_state` | `ts`, `angles` (int[6]), `currents` (real[6]), `gyro` (real[3]), `temp`, `source`, `faults` |
 | `node_status` | `ts`, `node`, `state` |
-| `commands` | `id`, `ts`, `user_id`, `action`, `args`, `result` |
+| `audit_log` | `id`, `user_id`, `action`, `detail` (jsonb), `ts`: every arm command and who sent it |
 | `macros` | `id`, `name`, `steps` (jsonb: list of angle sets + timing), `created_by` (user_id), `created_at` |
 | `camera_frames` | `id`, `ts`, `path` |
+
+Created so far: `users`, `devices`, `readings`, `audit_log`. The others are added when needed.
 
 The dashboard's 15-minute averages come from `readings` (one SQL query grouping by 15 minutes).
 

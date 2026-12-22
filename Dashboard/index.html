@@ -74,46 +74,60 @@
           <p class="zone"><span class="status ok" id="hum-zone">SAFE</span></p>
         </div>
 
-        <!-- Voltage (8–16 V) -->
+        <!-- Servo voltage (4–8 V) -->
         <div class="card gauge-card">
-          <h3>Voltage</h3>
-          <p class="value"><span id="volt-text">12.1</span> <span class="unit">V</span></p>
-          <div class="gauge" id="volt-gauge" style="--value: 5.1">
+          <h3>Servo voltage</h3>
+          <p class="value"><span id="volt-text">6.0</span> <span class="unit">V</span></p>
+          <div class="gauge" id="volt-gauge" style="--value: 5">
             <div class="ring"></div>
             <div class="needle"></div>
-            <div class="center">12.1</div>
-            <span class="min">8</span>
-            <span class="max">16</span>
+            <div class="center">6.0</div>
+            <span class="min">4</span>
+            <span class="max">8</span>
           </div>
           <p class="zone"><span class="status ok" id="volt-zone">SAFE</span></p>
         </div>
 
-        <!-- Current (0–5 A) -->
+        <!-- Total motor current (0–15 A) -->
         <div class="card gauge-card">
-          <h3>Current</h3>
+          <h3>Motor current (total)</h3>
           <p class="value"><span id="curr-text">1.82</span> <span class="unit">A</span></p>
-          <div class="gauge" id="curr-gauge" style="--value: 3.64">
+          <div class="gauge" id="curr-gauge" style="--value: 1.21">
             <div class="ring"></div>
             <div class="needle"></div>
             <div class="center">1.82</div>
             <span class="min">0</span>
-            <span class="max">5</span>
+            <span class="max">15</span>
           </div>
           <p class="zone"><span class="status ok" id="curr-zone">SAFE</span></p>
         </div>
 
-        <!-- Distance (0–100 cm) -->
+        <!-- Gas (MQ5) (0–100 %, lower is better) -->
         <div class="card gauge-card">
-          <h3>Distance</h3>
-          <p class="value"><span id="dist-text">34</span> <span class="unit">cm</span></p>
-          <div class="gauge" id="dist-gauge" style="--value: 3.4">
+          <h3>Gas (MQ5)</h3>
+          <p class="value"><span id="gas-text">12</span> <span class="unit">%</span></p>
+          <div class="gauge" id="gas-gauge" style="--value: 1.2">
             <div class="ring"></div>
             <div class="needle"></div>
-            <div class="center">34</div>
+            <div class="center">12</div>
             <span class="min">0</span>
             <span class="max">100</span>
           </div>
-          <p class="zone"><span class="status ok" id="dist-zone">SAFE</span></p>
+          <p class="zone"><span class="status ok" id="gas-zone">SAFE</span></p>
+        </div>
+
+        <!-- Air quality (MQ135) (0–100 %, lower is better) -->
+        <div class="card gauge-card">
+          <h3>Air quality (MQ135)</h3>
+          <p class="value"><span id="air-text">20</span> <span class="unit">%</span></p>
+          <div class="gauge" id="air-gauge" style="--value: 2">
+            <div class="ring"></div>
+            <div class="needle"></div>
+            <div class="center">20</div>
+            <span class="min">0</span>
+            <span class="max">100</span>
+          </div>
+          <p class="zone"><span class="status ok" id="air-zone">SAFE</span></p>
         </div>
 
         <!-- Motor: status only, no gauge -->
@@ -122,6 +136,9 @@
           <p><span class="status ok">Running</span></p>
         </div>
       </div>
+
+      <!-- Gas sensors show a level, not ppm -->
+      <p class="note">Gas and air quality are relative levels: lower is better.</p>
 
       <!-- Gauge color legend -->
       <ul class="legend">
@@ -152,23 +169,30 @@
 
       <!-- Voltage chart -->
       <div class="chart-card">
-        <h3 class="chart-title">Voltage <span class="latest"><span id="volt-latest">12.1</span> V</span></h3>
+        <h3 class="chart-title">Servo voltage <span class="latest"><span id="volt-latest">6.0</span> V</span></h3>
         <p class="chart-stats" id="volt-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="volt-chart"></canvas></div>
       </div>
 
       <!-- Current chart -->
       <div class="chart-card">
-        <h3 class="chart-title">Current <span class="latest"><span id="curr-latest">1.82</span> A</span></h3>
+        <h3 class="chart-title">Motor current (total) <span class="latest"><span id="curr-latest">1.82</span> A</span></h3>
         <p class="chart-stats" id="curr-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="curr-chart"></canvas></div>
       </div>
 
-      <!-- Distance chart -->
+      <!-- Gas (MQ5) chart -->
       <div class="chart-card">
-        <h3 class="chart-title">Distance <span class="latest"><span id="dist-latest">34</span> cm</span></h3>
-        <p class="chart-stats" id="dist-stats">Min – · Avg – · Max –</p>
-        <div class="chart-box"><canvas id="dist-chart"></canvas></div>
+        <h3 class="chart-title">Gas (MQ5) <span class="latest"><span id="gas-latest">12</span> %</span></h3>
+        <p class="chart-stats" id="gas-stats">Min – · Avg – · Max –</p>
+        <div class="chart-box"><canvas id="gas-chart"></canvas></div>
+      </div>
+
+      <!-- Air quality (MQ135) chart -->
+      <div class="chart-card">
+        <h3 class="chart-title">Air quality (MQ135) <span class="latest"><span id="air-latest">20</span> %</span></h3>
+        <p class="chart-stats" id="air-stats">Min – · Avg – · Max –</p>
+        <div class="chart-box"><canvas id="air-chart"></canvas></div>
       </div>
     </div>
 
@@ -187,12 +211,14 @@
               zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 35,  dangerHigh: 42 } },
       hum:  { unit: '%',  min: 0, max: 100, decimals: 0,
               zones: { dangerLow: 20,   warnLow: 30,   warnHigh: 60,  dangerHigh: 80 } },
-      volt: { unit: 'V',  min: 8, max: 16,  decimals: 2,
-              zones: { dangerLow: 10.5, warnLow: 11.5, warnHigh: 13,  dangerHigh: 14.5 } },
-      curr: { unit: 'A',  min: 0, max: 5,   decimals: 2,
-              zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 2.5, dangerHigh: 3.5 } },
-      dist: { unit: 'cm', min: 0, max: 100, decimals: 0,
-              zones: { dangerLow: 10,   warnLow: 20,   warnHigh: 100, dangerHigh: 100 } }
+      volt: { unit: 'V',  min: 4, max: 8,   decimals: 2,
+              zones: { dangerLow: 4.8,  warnLow: 5.5,  warnHigh: 6.6, dangerHigh: 7.2 } },
+      curr: { unit: 'A',  min: 0, max: 15,  decimals: 2,
+              zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 6,   dangerHigh: 10 } },
+      gas:  { unit: '%',  min: 0, max: 100, decimals: 0,
+              zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 40,  dangerHigh: 70 } },
+      air:  { unit: '%',  min: 0, max: 100, decimals: 0,
+              zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 40,  dangerHigh: 70 } }
     };
 
     const BUCKET_MINUTES = 15;                         // minutes per chart point
@@ -387,12 +413,13 @@
       const noise = (size) => (Math.random() - 0.5) * size;
       if (name === 'temp') return 27 + 5 * day + noise(1);
       if (name === 'hum')  return 50 - 12 * day + noise(4);
-      if (name === 'volt') return 12.1 + noise(0.3);
+      if (name === 'volt') return 6 + noise(0.2);
       if (name === 'curr') {
         const spike = Math.random() < 0.15 ? 1.5 + Math.random() : 0;          // random spike
         return (h > 8 && h < 18 ? 1.6 : 0.4) + noise(0.6) + spike;             // higher in work hours
       }
-      if (name === 'dist') return 45 + 25 * Math.sin(h / 24 * 6 * Math.PI) + noise(6);
+      if (name === 'gas')  return 12 + noise(4);
+      if (name === 'air')  return 22 + 8 * day + noise(5);
     }
 
     // Fill charts with 24 h of past demo data
