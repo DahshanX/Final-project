@@ -1,119 +1,117 @@
 /* =========================================================
-   style.css — styling for index.html, arm.html and camera.html
+   style.css — shared styles for index, arm and camera pages
 
-   Color palette (4 colors):
-     Navy        #1e2a44   header and headings
+   Colors:
+     Navy        #1e2a44   header, text
      Light grey  #f2f4f8   page background
-     White       #ffffff   boxes and cards
-     Blue        #2f6fde   buttons and highlights
+     White       #ffffff   boxes
+     Blue        #2f6fde   buttons, highlights
 
-   Status colors (only for the small labels):
-     Green #d6f5dd / #1d7a35    Yellow #fff1c7 / #8a6100    Red #e04848
+   Status: green #d6f5dd/#1d7a35 · yellow #fff1c7/#8a6100 · red #e04848
    ========================================================= */
 
 
-/* ---------- The whole page ---------- */
+/* ---------- Page ---------- */
 
-/* Default font, colors and spacing for everything on the page */
+/* Base font, colors and background */
 body {
-  font-family: Arial, Helvetica, sans-serif;  /* clean font found on every computer */
-  background-color: #f2f4f8;                  /* light grey page background */
-  color: #1e2a44;                             /* navy text: easy to read on light grey */
-  margin: 0;                                  /* remove the browser's default edge spacing */
-  line-height: 1.5;                           /* a little space between lines of text */
-  background-image: url("images/background.jpg");  /* subtle background pattern */
-  background-size: cover;                     /* make the image fill the whole page */
+  font-family: Arial, Helvetica, sans-serif;  /* standard font */
+  background-color: #f2f4f8;                  /* light grey */
+  color: #1e2a44;                             /* navy text */
+  margin: 0;                                  /* no default margin */
+  line-height: 1.5;                           /* line spacing */
+  background-image: url("images/background.jpg");  /* background image */
+  background-size: cover;                     /* fill the page */
 }
 
 
-/* ---------- Header: title, device status and tabs ---------- */
+/* ---------- Header ---------- */
 
-/* The dark bar at the top of every page */
+/* Top navy bar */
 header {
   background-color: #1e2a44;   /* navy */
-  color: #ffffff;              /* white text on navy */
-  padding: 25px 5% 0 5%;       /* space inside: top, right, bottom (none), left */
+  color: #ffffff;              /* white text */
+  padding: 25px 5% 0 5%;       /* top, right, bottom, left */
 }
 
-/* The main title */
+/* Main title */
 h1 {
   font-size: 28px;
-  margin: 0 0 10px 0;          /* only 10px of space under the title */
+  margin: 0 0 10px 0;          /* space below */
 }
 
-/* The line that shows if each device is online */
+/* Device status line */
 .device-status {
   margin: 0;
   font-size: 15px;
-  color: #c9d1e0;              /* soft light grey, so the colored labels stand out */
+  color: #c9d1e0;              /* light grey */
 }
 
-/* The "Last update" text at the end of the status line */
+/* "Last update" text */
 .last-update {
   font-size: 13px;
   margin-left: 10px;
 }
 
-/* The row that holds the tabs */
+/* Tabs row */
 .tabs {
-  margin-top: 20px;            /* space between the status line and the tabs */
+  margin-top: 20px;            /* space above tabs */
 }
 
-/* One tab (each tab is a link) */
+/* One tab */
 .tab {
-  display: inline-block;           /* lets the link have padding like a button */
-  padding: 12px 22px;              /* size of each tab */
-  margin-right: 4px;               /* small gap between tabs */
-  color: #c9d1e0;                  /* grey text for tabs you are not on */
-  text-decoration: none;           /* remove the link underline */
+  display: inline-block;           /* allows padding */
+  padding: 12px 22px;              /* tab size */
+  margin-right: 4px;               /* gap between tabs */
+  color: #c9d1e0;                  /* inactive text */
+  text-decoration: none;           /* no underline */
   font-weight: bold;
   font-size: 15px;
-  border-radius: 8px 8px 0 0;      /* round only the top two corners */
+  border-radius: 8px 8px 0 0;      /* round top corners */
 }
 
-/* The tab for the page you are on now.
-   It has the same color as the page, so it looks connected to the content below. */
+/* Current tab: matches page color */
 .active {
-  background-color: #f2f4f8;   /* light grey, like the page */
+  background-color: #f2f4f8;   /* light grey */
   color: #1e2a44;              /* navy text */
 }
 
 
 /* ---------- Main content ---------- */
 
-/* The area under the header that holds each tab's content */
+/* Content area, centered */
 main {
-  width: 90%;                  /* use most of the screen width */
-  margin: 0 auto;              /* "auto" on left and right centers it */
-  padding: 30px 0;             /* space above and below */
+  width: 90%;                  /* page width */
+  margin: 0 auto;              /* center */
+  padding: 30px 0;             /* top/bottom space */
 }
 
-/* A white box that holds one section */
+/* White section box */
 .box {
   background-color: #ffffff;
-  padding: 20px 30px 30px 30px;               /* space inside the box */
-  margin-bottom: 30px;                        /* space between boxes */
+  padding: 20px 30px 30px 30px;               /* inner space */
+  margin-bottom: 30px;                        /* gap between boxes */
   border-radius: 12px;                        /* rounded corners */
-  box-shadow: 0 2px 8px rgba(30, 42, 68, 0.1);/* a soft shadow so the box "floats" */
+  box-shadow: 0 2px 8px rgba(30, 42, 68, 0.1);/* soft shadow */
 }
 
-/* Section titles, like "Sensor readings" */
+/* Section title */
 h2 {
   font-size: 22px;
   color: #1e2a44;
-  margin: 0 0 20px 0;                 /* space under the title */
+  margin: 0 0 20px 0;                 /* space below */
   padding-bottom: 10px;
-  border-bottom: 2px solid #f2f4f8;   /* a light line under the title */
+  border-bottom: 2px solid #f2f4f8;   /* underline */
 }
 
-/* Small titles inside cards, like "Temperature" */
+/* Card title */
 h3 {
   font-size: 15px;
-  color: #5a6680;              /* grey-blue so the number below stands out */
+  color: #5a6680;              /* grey-blue */
   margin: 0 0 8px 0;
 }
 
-/* Grey helper text */
+/* Helper text */
 .note {
   color: #5a6680;
   font-size: 14px;
@@ -123,23 +121,23 @@ h3 {
 
 /* ---------- Sensor cards ---------- */
 
-/* The wrapper around the cards (no styling needed; the cards sit side by side on their own) */
+/* Cards container */
 .card-row {
   display: block;
 }
 
-/* One sensor card. inline-block makes the cards line up next to each other. */
+/* One sensor card, side by side */
 .card {
   display: inline-block;
-  width: 180px;                        /* every card is the same width */
+  width: 180px;                        /* fixed width */
   padding: 20px;
-  margin: 0 15px 15px 0;               /* gap to the right and below each card */
-  background-color: #f2f4f8;           /* light grey card on the white box */
+  margin: 0 15px 15px 0;               /* right/bottom gap */
+  background-color: #f2f4f8;           /* light grey */
   border-radius: 10px;
-  vertical-align: top;                 /* line the cards up by their top edge */
+  vertical-align: top;                 /* align tops */
 }
 
-/* The big number in a card */
+/* Big reading number */
 .value {
   font-size: 34px;
   font-weight: bold;
@@ -147,7 +145,7 @@ h3 {
   color: #1e2a44;
 }
 
-/* The unit next to the number, like °C or % */
+/* Unit (°C, %, ...) */
 .unit {
   font-size: 16px;
   color: #5a6680;
@@ -155,47 +153,47 @@ h3 {
 }
 
 
-/* ---------- Status labels (Online, OK, Warning...) ---------- */
+/* ---------- Status labels ---------- */
 
-/* The shape shared by every status label */
+/* Pill-shaped label */
 .status {
   display: inline-block;
   padding: 2px 12px;
-  margin: 0 12px 0 4px;        /* gaps so labels don't touch the words around them */
-  border-radius: 20px;         /* fully rounded "pill" shape */
+  margin: 0 12px 0 4px;        /* side gaps */
+  border-radius: 20px;         /* pill shape */
   font-size: 13px;
   font-weight: bold;
 }
 
-/* Green label: everything is fine */
+/* Green: OK */
 .ok {
-  background-color: #d6f5dd;   /* pale green */
-  color: #1d7a35;              /* dark green text */
+  background-color: #d6f5dd;
+  color: #1d7a35;
 }
 
-/* Yellow label: needs attention */
+/* Yellow: warning */
 .warning {
-  background-color: #fff1c7;   /* pale yellow */
-  color: #8a6100;              /* dark yellow-brown text */
+  background-color: #fff1c7;
+  color: #8a6100;
 }
 
-/* Red label: a problem */
+/* Red: danger */
 .danger {
   background-color: #e04848;
   color: #ffffff;
 }
 
 
-/* ---------- Lists (joints and macros) ---------- */
+/* ---------- Lists ---------- */
 
-/* Remove the bullet dots and the left indent */
+/* No bullets or indent */
 ul {
   list-style-type: none;
   padding: 0;
   margin: 0;
 }
 
-/* Each item on its own line with a light divider underneath */
+/* List item with divider */
 li {
   padding: 12px 0;
   border-bottom: 1px solid #f2f4f8;
@@ -204,29 +202,29 @@ li {
 
 /* ---------- Buttons ---------- */
 
-/* Blue buttons (links styled as buttons; they do nothing until we add JavaScript) */
+/* Blue button (styled link) */
 .button {
-  display: inline-block;           /* lets the link have padding */
+  display: inline-block;           /* allows padding */
   background-color: #2f6fde;       /* blue */
   color: #ffffff;
   padding: 10px 18px;
-  margin: 15px 8px 0 0;            /* space above and to the right */
+  margin: 15px 8px 0 0;            /* top/right gap */
   border-radius: 8px;
-  text-decoration: none;           /* remove the link underline */
+  text-decoration: none;           /* no underline */
   font-weight: bold;
   font-size: 14px;
 }
 
-/* A smaller button, used inside the macros list */
+/* Small button (macro list) */
 .small-button {
   padding: 5px 12px;
-  margin: 0 0 0 10px;              /* only a gap on the left, next to the macro name */
+  margin: 0 0 0 10px;              /* left gap only */
   font-size: 13px;
 }
 
-/* The big red STOP button, full width so nobody can miss it */
+/* Full-width red STOP button */
 .stop-button {
-  display: block;                  /* takes the full width of its box */
+  display: block;                  /* full width */
   background-color: #e04848;       /* red */
   color: #ffffff;
   text-align: center;
@@ -239,22 +237,22 @@ li {
 }
 
 
-/* ---------- Robotic arm page: two boxes side by side ---------- */
+/* ---------- Arm page: two columns ---------- */
 
-/* Each column is an inline-block that takes almost half the width */
+/* Half-width column */
 .column {
   display: inline-block;
-  width: 48%;                  /* two columns of 48% + a 3% gap = 99%, just under the full width */
-  vertical-align: top;         /* line both columns up at the top */
-  box-sizing: border-box;      /* the width now includes the padding, so the math stays simple */
+  width: 48%;                  /* 48% + 48% + 3% gap */
+  vertical-align: top;         /* align tops */
+  box-sizing: border-box;      /* width includes padding */
 }
 
-/* The left column gets a gap on its right side */
+/* Gap after left column */
 .left {
   margin-right: 3%;
 }
 
-/* Extra space above the "Gyroscope" title */
+/* Space above "Gyroscope" title */
 .spaced-title {
   margin-top: 20px;
 }
@@ -262,12 +260,12 @@ li {
 
 /* ---------- Camera page ---------- */
 
-/* A grey placeholder where the camera video will go */
+/* Camera placeholder box */
 .camera {
   height: 300px;
-  padding-top: 150px;              /* pushes the text down toward the middle */
+  padding-top: 150px;              /* center text vertically */
   background-color: #f2f4f8;
-  border: 2px dashed #c9d1e0;      /* dashed border shows it is a placeholder */
+  border: 2px dashed #c9d1e0;      /* dashed = placeholder */
   border-radius: 10px;
   text-align: center;
   color: #5a6680;
@@ -277,7 +275,7 @@ li {
 
 /* ---------- Footer ---------- */
 
-/* Small grey text at the bottom of each page */
+/* Small grey footer text */
 footer {
   text-align: center;
   color: #5a6680;
@@ -285,49 +283,51 @@ footer {
   padding: 0 20px 25px 20px;
 }
 
-/* A wider card so the gauge fits */
+
+/* ---------- Gauges ---------- */
+
+/* Wider card for gauges */
 .gauge-card {
   width: 240px;
 }
 
+/* Gauge container + settings */
 .gauge {
-  --value: 3;
+  --value: 3;           /* needle position (0–10) */
 
-  /* Industrial danger colors */
-  --safe:    #22a04b;   /* green  = SAFE    */
-  --warn:    #f5b51b;   /* amber  = WARNING */
-  --danger:  #e04848;   /* red    = DANGER  */
-  --bg:      #f2f4f8;   /* must match the card's background color */
+  /* Zone colors */
+  --safe:    #22a04b;   /* green */
+  --warn:    #f5b51b;   /* amber */
+  --danger:  #e04848;   /* red */
+  --bg:      #f2f4f8;   /* = card background */
 
-  /* Where each zone starts, on the 0–10 scale.
-     The script sets these for every sensor from its real limits (see SENSORS in index.html).
-     Low zones are for "too low" (e.g. low voltage), high zones for "too high". */
-  --lo-danger: 0;      /* below this = DANGER (too low)  */
-  --lo-warn:   0;      /* below this = WARNING (too low) */
-  --hi-warn:   7;      /* above this = WARNING (too high) */
-  --hi-danger: 8.5;    /* above this = DANGER (too high)  */
+  /* Zone limits on 0–10 scale (set by the script) */
+  --lo-danger: 0;      /* below = danger (low) */
+  --lo-warn:   0;      /* below = warning (low) */
+  --hi-warn:   7;      /* above = warning (high) */
+  --hi-danger: 8.5;    /* above = danger (high) */
 
   position: relative;
-  width: 200px;        /* CHANGED: a bit smaller, and a fixed height */
-  height: 200px;       /* instead of aspect-ratio */
-  margin: 10px auto 0 auto;   /* centers the gauge in the card */
+  width: 200px;        /* gauge size */
+  height: 200px;
+  margin: 10px auto 0 auto;   /* center in card */
 }
 
+/* Legend item: dot + text */
 .legend li {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 0;        /* ADD: undo the big padding from "li" */
-  border-bottom: none;   /* ADD: undo the divider line from "li" */
+  padding: 2px 0;        /* override li padding */
+  border-bottom: none;   /* remove li divider */
 }
 
-/* 1. The colored arc */
+/* 1. Colored arc */
 .ring {
   position: absolute;
-  top: 0; right: 0; bottom: 0; left: 0;   /* fill the whole gauge box */
-  border-radius: 50%;                     /* make it a circle */
-  /* 5 zones around the arc: red | amber | green | amber | red.
-     Each unit on the 0–10 scale is 27 degrees of the arc. */
+  top: 0; right: 0; bottom: 0; left: 0;   /* fill gauge */
+  border-radius: 50%;                     /* circle */
+  /* Zones: red | amber | green | amber | red (1 unit = 27°) */
   background: conic-gradient(from 225deg,
     var(--danger) 0deg                              calc(var(--lo-danger) * 27deg),
     var(--warn)   calc(var(--lo-danger) * 27deg)    calc(var(--lo-warn)   * 27deg),
@@ -335,20 +335,20 @@ footer {
     var(--warn)   calc(var(--hi-warn)   * 27deg)    calc(var(--hi-danger) * 27deg),
     var(--danger) calc(var(--hi-danger) * 27deg)    270deg,
     transparent   270deg);
-  /* cut out the middle so it becomes a ring */
+  /* Hollow center → ring */
   -webkit-mask: radial-gradient(circle closest-side, transparent 60%, #000 61%);
           mask: radial-gradient(circle closest-side, transparent 60%, #000 61%);
 }
 
-/* 2. The pointer: turns 27° for every unit of --value */
+/* 2. Needle: rotates 27° per unit */
 .needle {
   position: absolute;
   top: 0; right: 0; bottom: 0; left: 0;
   transform: rotate(calc(225deg + clamp(0, var(--value), 10) * 27deg));
-  transition: transform 0.6s ease;
+  transition: transform 0.6s ease;    /* smooth movement */
 }
 
-/* The triangle shape of the pointer */
+/* Needle triangle */
 .needle::before {
   content: "";
   position: absolute;
@@ -357,14 +357,14 @@ footer {
   transform: translateX(-50%);
   border-left: 10px solid transparent;
   border-right: 10px solid transparent;
-  border-bottom: 28px solid #1e2a44;   /* navy, so it shows on the light card */
+  border-bottom: 28px solid #1e2a44;   /* navy */
 }
 
-/* 3. The circle in the middle with the number */
+/* 3. Center circle with the number */
 .center {
   position: absolute;
   top: 25%; right: 25%; bottom: 25%; left: 25%;
-  z-index: 1;                          /* sits on top of the ring and pointer */
+  z-index: 1;                          /* above ring and needle */
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -372,28 +372,28 @@ footer {
   font-size: 26px;
   font-weight: bold;
   color: #1e2a44;
-  background: radial-gradient(circle at 35% 30%, #ffffff, #dfe4ec);  /* neutral grey dial */
-  box-shadow: 0 0 0 6px var(--bg);     /* a ring in the card's color around it */
+  background: radial-gradient(circle at 35% 30%, #ffffff, #dfe4ec);  /* grey dial */
+  box-shadow: 0 0 0 6px var(--bg);     /* outer ring in card color */
 }
 
-/* 4. The min and max labels under the arc */
+/* 4. Min / max labels */
 .min, .max { position: absolute; bottom: 2%; font-size: 14px; color: #5a6680; }
 .min { left: 10%; }
 .max { right: 6%; }
 
-/* 5. The legend (one legend under all the gauges) */
+/* 5. Legend */
 .legend {
   margin-top: 5px;
   font-size: 13px;
 }
 
-/* Put the legend items next to each other instead of one per line */
+/* Legend items in one row */
 .legend li {
   display: inline-flex;
   margin-right: 20px;
 }
 
-/* The colored dot in front of each legend word */
+/* Colored dot */
 .legend li::before {
   content: "";
   width: 10px;
@@ -403,59 +403,63 @@ footer {
 }
 
 
-/* ---------- Reading history (line charts) ---------- */
+/* ---------- History charts ---------- */
 
-/* One chart card. Two cards fit side by side. */
+/* Chart card, two per row */
 .chart-card {
   display: inline-block;
-  width: 47%;                  /* two cards of 47% + 2% gaps fit in one row */
-  margin: 0 2% 20px 0;         /* gap to the right and below each card */
+  width: 47%;                  /* 2 × 47% + gaps */
+  margin: 0 2% 20px 0;         /* right/bottom gap */
   padding: 18px 20px 14px 20px;
-  background-color: #ffffff;   /* white card... */
-  border: 1px solid #e3e7ef;   /* ...with a thin light border */
+  background-color: #ffffff;
+  border: 1px solid #e3e7ef;   /* thin border */
   border-radius: 10px;
   vertical-align: top;
-  box-sizing: border-box;      /* the width includes the padding */
+  box-sizing: border-box;      /* width includes padding */
 }
 
-/* The chart's title line, e.g. "Temperature" */
+/* Chart title */
 .chart-title {
   font-size: 16px;
   color: #1e2a44;
   margin: 0 0 12px 0;
 }
 
-/* Min / Avg / Max line under the chart title */
+/* Min / Avg / Max line */
 .chart-stats {
   font-size: 13px;
   color: #5a6680;
-  margin: -6px 0 10px 0;       /* pull it up close to the title */
+  margin: -6px 0 10px 0;       /* close to title */
 }
 
-/* The latest reading: a small blue pill on the right of the title */
+/* Latest reading pill (right side) */
 .latest {
-  float: right;                /* push it to the right side */
+  float: right;
   background-color: #e8f0fd;   /* pale blue */
-  color: #2f6fde;              /* blue text */
+  color: #2f6fde;              /* blue */
   font-size: 13px;
   font-weight: bold;
   padding: 2px 10px;
   border-radius: 20px;
 }
 
-/* The box the chart is drawn in. Chart.js needs a box with a fixed height. */
+/* Chart area (fixed height for Chart.js) */
 .chart-box {
   position: relative;
   height: 240px;
 }
 
 
-/* SAFE / WARNING / DANGER label under each gauge */
+/* ---------- Zone label ---------- */
+
+/* SAFE / WARNING / DANGER under each gauge */
 .zone {
   text-align: center;
   margin: 8px 0 0 0;
 }
+
+/* Spaced capital letters */
 .zone .status {
   margin: 0;
-  letter-spacing: 1px;          /* spaced-out capital letters, like a control panel */
+  letter-spacing: 1px;
 }

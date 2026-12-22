@@ -1,0 +1,10 @@
+# Run the dashboard:  docker compose up -d --build
+# Then open:          http://localhost:8080
+
+services:
+  dashboard:
+    build: ./Dashboard        # uses Dashboard/Dockerfile
+    container_name: dashboard
+    ports:
+      - "8080:80"             # your PC port 8080 → container port 80
+    restart: unless-stopped   # start again after a crash or reboot

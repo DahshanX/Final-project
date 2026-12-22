@@ -1,23 +1,25 @@
 <!DOCTYPE html>
-
+<!-- PAGE 1 of 3: Sensor readings -->
 <html lang="en">
 
 <head>
-  <!-- Lets the page show special characters like ° correctly -->
+  <!-- Character set (shows symbols like °) -->
   <meta charset="UTF-8">
 
-  <!-- Text on the browser tab -->
+  <!-- Browser tab title -->
   <title>Dashboard · Sensor readings</title>
 
+  <!-- Shared stylesheet -->
   <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
+  <!-- HEADER: title, device status, tabs -->
   <header>
     <h1>IoT Monitoring &amp; Robotic Arm</h1>
 
-    <!-- Device status line -->
+    <!-- Device status -->
     <p class="device-status">
       Gateway <span class="status ok">Online</span>
       Server <span class="status ok">Online</span>
@@ -26,8 +28,7 @@
       <span class="last-update">Last update: 22:29</span>
     </p>
 
-    <!-- TABS: each tab is a link to another page.
-         The tab for THIS page has the extra class "active" so it looks selected. -->
+    <!-- Tabs: "active" marks the current page -->
     <div class="tabs">
       <a href="index.html" class="tab active">Sensor readings</a>
       <a href="arm.html" class="tab">Robotic arm &amp; macros</a>
@@ -35,17 +36,17 @@
     </div>
   </header>
 
-  <!-- MAIN: the content of this tab -->
+  <!-- MAIN: page content -->
   <main>
 
+    <!-- SENSOR GAUGES -->
     <div class="box">
       <h2>Sensor readings</h2>
 
-      <!-- One card per sensor. Each gauge has its own id and its own min/max.
-           --value is the reading converted to 0–10:  (reading - min) / (max - min) × 10 -->
+      <!-- One card per sensor. --value = reading on a 0–10 scale -->
       <div class="card-row">
 
-        <!-- Temperature: 0 to 50 °C  →  27.4 / 50 × 10 = 5.5 -->
+        <!-- Temperature (0–50 °C) -->
         <div class="card gauge-card">
           <h3>Temperature</h3>
           <p class="value"><span id="temp-text">27.4</span> <span class="unit">°C</span></p>
@@ -59,7 +60,7 @@
           <p class="zone"><span class="status ok" id="temp-zone">SAFE</span></p>
         </div>
 
-        <!-- Humidity: 0 to 100 %  →  48 / 100 × 10 = 4.8 -->
+        <!-- Humidity (0–100 %) -->
         <div class="card gauge-card">
           <h3>Humidity</h3>
           <p class="value"><span id="hum-text">48</span> <span class="unit">%</span></p>
@@ -73,7 +74,7 @@
           <p class="zone"><span class="status ok" id="hum-zone">SAFE</span></p>
         </div>
 
-        <!-- Voltage: 8 to 16 V  →  (12.1 - 8) / 8 × 10 = 5.1 -->
+        <!-- Voltage (8–16 V) -->
         <div class="card gauge-card">
           <h3>Voltage</h3>
           <p class="value"><span id="volt-text">12.1</span> <span class="unit">V</span></p>
@@ -87,7 +88,7 @@
           <p class="zone"><span class="status ok" id="volt-zone">SAFE</span></p>
         </div>
 
-        <!-- Current: 0 to 5 A  →  1.82 / 5 × 10 = 3.64 -->
+        <!-- Current (0–5 A) -->
         <div class="card gauge-card">
           <h3>Current</h3>
           <p class="value"><span id="curr-text">1.82</span> <span class="unit">A</span></p>
@@ -101,7 +102,7 @@
           <p class="zone"><span class="status ok" id="curr-zone">SAFE</span></p>
         </div>
 
-        <!-- Distance: 0 to 100 cm  →  34 / 100 × 10 = 3.4 -->
+        <!-- Distance (0–100 cm) -->
         <div class="card gauge-card">
           <h3>Distance</h3>
           <p class="value"><span id="dist-text">34</span> <span class="unit">cm</span></p>
@@ -115,14 +116,14 @@
           <p class="zone"><span class="status ok" id="dist-zone">SAFE</span></p>
         </div>
 
-        <!-- Motor has no number, so it keeps its status label instead of a gauge -->
+        <!-- Motor: status only, no gauge -->
         <div class="card">
           <h3>Motor</h3>
           <p><span class="status ok">Running</span></p>
         </div>
       </div>
 
-      <!-- ONE legend for all the gauges (instead of repeating it in every card) -->
+      <!-- Gauge color legend -->
       <ul class="legend">
         <li style="--c:#22a04b">Safe</li>
         <li style="--c:#f5b51b">Warning</li>
@@ -130,36 +131,40 @@
       </ul>
     </div>
 
-    <!-- READING HISTORY: one line chart per sensor -->
+    <!-- HISTORY: one line chart per sensor -->
     <div class="box">
       <h2>Last 24 hours</h2>
       <p class="note">Each point is the average of 15 minutes of readings. Point at a line to see the exact value and time.</p>
 
-      <!-- Each chart card has a <canvas>: Chart.js draws the line chart inside it -->
+      <!-- Temperature chart -->
       <div class="chart-card">
         <h3 class="chart-title">Temperature <span class="latest"><span id="temp-latest">27.4</span> °C</span></h3>
         <p class="chart-stats" id="temp-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="temp-chart"></canvas></div>
       </div>
 
+      <!-- Humidity chart -->
       <div class="chart-card">
         <h3 class="chart-title">Humidity <span class="latest"><span id="hum-latest">48</span> %</span></h3>
         <p class="chart-stats" id="hum-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="hum-chart"></canvas></div>
       </div>
 
+      <!-- Voltage chart -->
       <div class="chart-card">
         <h3 class="chart-title">Voltage <span class="latest"><span id="volt-latest">12.1</span> V</span></h3>
         <p class="chart-stats" id="volt-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="volt-chart"></canvas></div>
       </div>
 
+      <!-- Current chart -->
       <div class="chart-card">
         <h3 class="chart-title">Current <span class="latest"><span id="curr-latest">1.82</span> A</span></h3>
         <p class="chart-stats" id="curr-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="curr-chart"></canvas></div>
       </div>
 
+      <!-- Distance chart -->
       <div class="chart-card">
         <h3 class="chart-title">Distance <span class="latest"><span id="dist-latest">34</span> cm</span></h3>
         <p class="chart-stats" id="dist-stats">Min – · Avg – · Max –</p>
@@ -169,16 +174,14 @@
 
   </main>
 
-  <!-- 1. Load the Chart.js library from the internet (needs an internet connection) -->
+  <!-- Chart.js library (needs internet) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
-  <!-- 2. Our own script: gauges + line charts -->
+  <!-- Page script: gauges + charts -->
   <script>
-    // ---------- Settings for each sensor ----------
-    // unit: shown on the axis and tooltip | min/max: the gauge scale | decimals: how to round
-    // zones: the danger limits in REAL units. Below dangerLow / above dangerHigh = DANGER,
-    //        below warnLow / above warnHigh = WARNING, in between = SAFE.
-    //        (Example limits: change them to match your hardware.)
+    // ---------- Sensor settings ----------
+    // unit: label | min/max: gauge range | decimals: rounding
+    // zones: limits in real units (outside danger = DANGER, outside warn = WARNING, else SAFE)
     const SENSORS = {
       temp: { unit: '°C', min: 0, max: 50,  decimals: 1,
               zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 35,  dangerHigh: 42 } },
@@ -192,24 +195,24 @@
               zones: { dangerLow: 10,   warnLow: 20,   warnHigh: 100, dangerHigh: 100 } }
     };
 
-    const BUCKET_MINUTES = 15;                         // one chart point = 15 minutes
-    const MAX_POINTS = 24 * 60 / BUCKET_MINUTES;       // 24 hours = 96 points
-    const charts = {};                                 // all charts, by name
-    const counts = {};                                 // how many readings are in the newest point
+    const BUCKET_MINUTES = 15;                         // minutes per chart point
+    const MAX_POINTS = 24 * 60 / BUCKET_MINUTES;       // 96 points = 24 h
+    const charts = {};                                 // charts by sensor name
+    const counts = {};                                 // readings in the newest point
 
-    // Turns a time into its 15-minute label, e.g. 12:52 → "12:45"
+    // Time → 15-min label (12:52 → "12:45")
     function bucketLabel(date) {
       const d = new Date(date);
       d.setMinutes(Math.floor(d.getMinutes() / BUCKET_MINUTES) * BUCKET_MINUTES, 0, 0);
       return d.toTimeString().slice(0, 5);
     }
 
-    // Rounds a number to the sensor's decimals
+    // Round to the sensor's decimals
     function round(name, value) {
       return Number(Number(value).toFixed(SENSORS[name].decimals));
     }
 
-    // ---------- Create one line chart ----------
+    // ---------- Create a line chart ----------
     function makeChart(name) {
       const unit = SENSORS[name].unit;
       const canvas = document.getElementById(name + '-chart');
@@ -217,15 +220,15 @@
       charts[name] = new Chart(canvas, {
         type: 'line',
         data: {
-          labels: [],                       // the times along the x axis
+          labels: [],                       // x: times
           datasets: [{
-            data: [],                       // the readings
-            borderColor: '#2f6fde',         // blue line
-            backgroundColor: 'rgba(47, 111, 222, 0.10)',  // very light blue under the line
+            data: [],                       // y: readings
+            borderColor: '#2f6fde',         // line color
+            backgroundColor: 'rgba(47, 111, 222, 0.10)',  // fill under line
             fill: true,
             borderWidth: 2,
             tension: 0.35,                  // smooth curve
-            // a dot only on the newest point
+            // dot on the newest point only
             pointRadius: (ctx) => ctx.dataIndex === ctx.dataset.data.length - 1 ? 4 : 0,
             pointBackgroundColor: '#2f6fde',
             pointBorderColor: '#ffffff',
@@ -240,6 +243,7 @@
           interaction: { mode: 'index', intersect: false },
           plugins: {
             legend: { display: false },
+            // Hover tooltip
             tooltip: {
               backgroundColor: '#1e2a44',
               padding: 10,
@@ -251,12 +255,12 @@
             }
           },
           scales: {
-            // X AXIS: time of day. Only every 3rd full hour gets a label so it stays readable.
+            // X axis: time, labelled every 3 hours
             x: {
               title: { display: true, text: 'Time (last 24 h)', color: '#5a6680', font: { size: 12, weight: 'bold' } },
               border: { display: true, color: '#9aa5b8' },
               grid: {
-                // a faint vertical line at every labelled hour
+                // grid line only at labelled hours
                 color: (ctx) => {
                   const label = ctx.tick && ctx.tick.label;
                   return label ? '#eef1f6' : 'transparent';
@@ -274,7 +278,7 @@
                 }
               }
             },
-            // Y AXIS: the reading, with its unit as the title
+            // Y axis: reading + unit
             y: {
               title: { display: true, text: unit, color: '#5a6680', font: { size: 12, weight: 'bold' } },
               border: { display: true, color: '#9aa5b8' },
@@ -288,7 +292,7 @@
       counts[name] = 0;
     }
 
-    // ---------- Min / Avg / Max under each chart title ----------
+    // ---------- Min / Avg / Max text ----------
     function updateStats(name) {
       const data = charts[name].data.datasets[0].data;
       const unit = SENSORS[name].unit;
@@ -299,9 +303,8 @@
         'Min ' + round(name, min) + ' · Avg ' + round(name, avg) + ' · Max ' + round(name, max) + ' ' + unit;
     }
 
-    // ---------- Add a reading to the chart ----------
-    // Readings in the same 15 minutes are averaged into ONE point.
-    // A new 15 minutes starts a new point, and the point from 24 hours ago is removed.
+    // ---------- Add a reading to a chart ----------
+    // Same 15 min → averaged into one point. New 15 min → new point; oldest dropped after 24 h.
     function addToChart(name, reading, date) {
       const chart  = charts[name];
       const labels = chart.data.labels;
@@ -309,14 +312,14 @@
       const label  = bucketLabel(date);
 
       if (labels.length > 0 && labels[labels.length - 1] === label && counts[name] > 0) {
-        counts[name] += 1;                                        // same 15 minutes
+        counts[name] += 1;                                        // same bucket
         const last = data[data.length - 1];
         data[data.length - 1] = round(name, last + (reading - last) / counts[name]);  // running average
       } else {
-        labels.push(label);                                       // new 15 minutes
+        labels.push(label);                                       // new bucket
         data.push(round(name, reading));
         counts[name] = 1;
-        if (labels.length > MAX_POINTS) {                         // keep only 24 hours
+        if (labels.length > MAX_POINTS) {                         // keep 24 h only
           labels.shift();
           data.shift();
         }
@@ -327,13 +330,13 @@
 
     // ---------- Gauges ----------
 
-    // Converts a real reading to the gauge's 0–10 scale
+    // Real reading → 0–10 scale
     function toScale(name, reading) {
       const s = SENSORS[name];
       return (reading - s.min) / (s.max - s.min) * 10;
     }
 
-    // Paints the red / amber / green zones on a gauge from the sensor's limits
+    // Set the gauge's color zones from the sensor limits
     function applyZones(name) {
       const z = SENSORS[name].zones;
       const gauge = document.getElementById(name + '-gauge');
@@ -343,7 +346,7 @@
       gauge.style.setProperty('--hi-danger', toScale(name, z.dangerHigh));
     }
 
-    // Decides if a reading is SAFE, WARNING or DANGER
+    // Reading → SAFE / WARNING / DANGER
     function zoneOf(name, reading) {
       const z = SENSORS[name].zones;
       if (reading < z.dangerLow || reading > z.dangerHigh) return 'DANGER';
@@ -351,7 +354,7 @@
       return 'SAFE';
     }
 
-    // Moves one gauge and updates its SAFE / WARNING / DANGER label
+    // Move the needle and update the zone label
     function setGauge(name, reading) {
       const gauge = document.getElementById(name + '-gauge');
       gauge.style.setProperty('--value', toScale(name, reading));
@@ -361,11 +364,11 @@
       const zone = zoneOf(name, reading);
       const label = document.getElementById(name + '-zone');
       label.textContent = zone;
-      // reuse the page's status colors: ok = green, warning = amber, danger = red
+      // ok = green, warning = amber, danger = red
       label.className = 'status ' + (zone === 'SAFE' ? 'ok' : zone === 'WARNING' ? 'warning' : 'danger');
     }
 
-    // ---------- ONE function for every new live reading ----------
+    // ---------- Handle a new live reading ----------
     function newReading(name, reading) {
       reading = round(name, reading);
       setGauge(name, reading);
@@ -374,25 +377,25 @@
     }
 
     // =========================================================
-    // DEMO DATA (replace this part with Supabase later)
+    // DEMO DATA (replace with Supabase later)
     // =========================================================
 
-    // A believable value for each sensor at a given time of day
+    // Fake but realistic value for a sensor at a given time
     function demoValue(name, date) {
-      const h = date.getHours() + date.getMinutes() / 60;          // e.g. 13.5 = 13:30
-      const day = Math.sin((h - 9) / 24 * 2 * Math.PI);            // -1 at night, +1 mid-afternoon
+      const h = date.getHours() + date.getMinutes() / 60;          // hour as decimal
+      const day = Math.sin((h - 9) / 24 * 2 * Math.PI);            // daily cycle (-1 night, +1 afternoon)
       const noise = (size) => (Math.random() - 0.5) * size;
       if (name === 'temp') return 27 + 5 * day + noise(1);
       if (name === 'hum')  return 50 - 12 * day + noise(4);
       if (name === 'volt') return 12.1 + noise(0.3);
       if (name === 'curr') {
-        const spike = Math.random() < 0.15 ? 1.5 + Math.random() : 0;          // sometimes a current spike
-        return (h > 8 && h < 18 ? 1.6 : 0.4) + noise(0.6) + spike;             // busier in work hours
+        const spike = Math.random() < 0.15 ? 1.5 + Math.random() : 0;          // random spike
+        return (h > 8 && h < 18 ? 1.6 : 0.4) + noise(0.6) + spike;             // higher in work hours
       }
       if (name === 'dist') return 45 + 25 * Math.sin(h / 24 * 6 * Math.PI) + noise(6);
     }
 
-    // Fill the charts with 24 hours of past data, one point per 15 minutes
+    // Fill charts with 24 h of past demo data
     function loadHistory() {
       const now = new Date();
       for (let i = MAX_POINTS - 1; i >= 1; i--) {
@@ -403,7 +406,7 @@
         }
       }
       for (const name in SENSORS) {
-        counts[name] = 0;          // the next live reading starts the current 15 minutes
+        counts[name] = 0;          // next live reading starts a new point
         charts[name].update();
       }
     }
@@ -415,7 +418,7 @@
     }
     loadHistory();
 
-    // Live demo: a new reading every 2 seconds
+    // New demo reading every 2 seconds
     function fakeReadings() {
       const now = new Date();
       for (const name in SENSORS) newReading(name, demoValue(name, now));
