@@ -183,6 +183,12 @@ h3 {
   color: #ffffff;
 }
 
+/* Grey: no data */
+.offline {
+  background-color: #e3e7ef;
+  color: #5a6680;
+}
+
 
 /* ---------- Lists ---------- */
 

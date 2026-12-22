@@ -21,11 +21,11 @@
 
     <!-- Device status -->
     <p class="device-status">
-      Gateway <span class="status ok">Online</span>
-      Server <span class="status ok">Online</span>
-      Sensor node <span class="status ok">Online</span>
-      Arm <span class="status warning">Warning</span>
-      <span class="last-update">Last update: 22:29</span>
+      Gateway <span class="status offline" id="status-gateway">Unknown</span>
+      Server <span class="status offline" id="status-server">Unknown</span>
+      Sensor node <span class="status offline" id="status-sensor">Unknown</span>
+      Arm <span class="status offline" id="status-motors">Unknown</span>
+      <span class="last-update">Last update: <span id="last-update">–</span></span>
     </p>
 
     <!-- Tabs: "active" marks the current page -->
@@ -45,6 +45,9 @@
       <div class="camera">Live camera feed goes here</div>
     </div>
   </main>
+
+  <!-- Live connection -->
+  <script src="live.js"></script>
 
 </body>
 </html>

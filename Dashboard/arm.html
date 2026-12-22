@@ -21,11 +21,11 @@
 
     <!-- Device status -->
     <p class="device-status">
-      Gateway <span class="status ok">Online</span>
-      Server <span class="status ok">Online</span>
-      Sensor node <span class="status ok">Online</span>
-      Arm <span class="status warning">Warning</span>
-      <span class="last-update">Last update: 22:29</span>
+      Gateway <span class="status offline" id="status-gateway">Unknown</span>
+      Server <span class="status offline" id="status-server">Unknown</span>
+      Sensor node <span class="status offline" id="status-sensor">Unknown</span>
+      Arm <span class="status offline" id="status-motors">Unknown</span>
+      <span class="last-update">Last update: <span id="last-update">–</span></span>
     </p>
 
     <!-- Tabs: "active" marks the current page -->
@@ -43,6 +43,7 @@
       <!-- LEFT: joints, gyroscope, controls -->
       <div class="column left box">
         <h2>Robotic arm</h2>
+        <p class="note">Sample values: the arm is not connected yet, so STOP and the other buttons do nothing.</p>
 
         <!-- Joints: angle · current · status -->
         <ul>
@@ -94,6 +95,9 @@
   <footer>
     <p>Sample data for now. Built with plain HTML and CSS.</p>
   </footer>
+
+  <!-- Live connection -->
+  <script src="live.js"></script>
 
 </body>
 </html>

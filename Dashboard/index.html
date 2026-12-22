@@ -21,11 +21,11 @@
 
     <!-- Device status -->
     <p class="device-status">
-      Gateway <span class="status ok">Online</span>
-      Server <span class="status ok">Online</span>
-      Sensor node <span class="status ok">Online</span>
-      Arm <span class="status warning">Warning</span>
-      <span class="last-update">Last update: 22:29</span>
+      Gateway <span class="status offline" id="status-gateway">Unknown</span>
+      Server <span class="status offline" id="status-server">Unknown</span>
+      Sensor node <span class="status offline" id="status-sensor">Unknown</span>
+      Arm <span class="status offline" id="status-motors">Unknown</span>
+      <span class="last-update">Last update: <span id="last-update">–</span></span>
     </p>
 
     <!-- Tabs: "active" marks the current page -->
@@ -49,91 +49,91 @@
         <!-- Temperature (0–50 °C) -->
         <div class="card gauge-card">
           <h3>Temperature</h3>
-          <p class="value"><span id="temp-text">27.4</span> <span class="unit">°C</span></p>
-          <div class="gauge" id="temp-gauge" style="--value: 5.5">
+          <p class="value"><span id="temp-text">–</span> <span class="unit">°C</span></p>
+          <div class="gauge" id="temp-gauge" style="--value: 0">
             <div class="ring"></div>
             <div class="needle"></div>
-            <div class="center">27.4</div>
+            <div class="center">–</div>
             <span class="min">0</span>
             <span class="max">50</span>
           </div>
-          <p class="zone"><span class="status ok" id="temp-zone">SAFE</span></p>
+          <p class="zone"><span class="status offline" id="temp-zone">NO DATA</span></p>
         </div>
 
         <!-- Humidity (0–100 %) -->
         <div class="card gauge-card">
           <h3>Humidity</h3>
-          <p class="value"><span id="hum-text">48</span> <span class="unit">%</span></p>
-          <div class="gauge" id="hum-gauge" style="--value: 4.8">
+          <p class="value"><span id="hum-text">–</span> <span class="unit">%</span></p>
+          <div class="gauge" id="hum-gauge" style="--value: 0">
             <div class="ring"></div>
             <div class="needle"></div>
-            <div class="center">48</div>
+            <div class="center">–</div>
             <span class="min">0</span>
             <span class="max">100</span>
           </div>
-          <p class="zone"><span class="status ok" id="hum-zone">SAFE</span></p>
+          <p class="zone"><span class="status offline" id="hum-zone">NO DATA</span></p>
         </div>
 
         <!-- Servo voltage (4–8 V) -->
         <div class="card gauge-card">
           <h3>Servo voltage</h3>
-          <p class="value"><span id="volt-text">6.0</span> <span class="unit">V</span></p>
-          <div class="gauge" id="volt-gauge" style="--value: 5">
+          <p class="value"><span id="volt-text">–</span> <span class="unit">V</span></p>
+          <div class="gauge" id="volt-gauge" style="--value: 0">
             <div class="ring"></div>
             <div class="needle"></div>
-            <div class="center">6.0</div>
+            <div class="center">–</div>
             <span class="min">4</span>
             <span class="max">8</span>
           </div>
-          <p class="zone"><span class="status ok" id="volt-zone">SAFE</span></p>
+          <p class="zone"><span class="status offline" id="volt-zone">NO DATA</span></p>
         </div>
 
         <!-- Total motor current (0–15 A) -->
         <div class="card gauge-card">
           <h3>Motor current (total)</h3>
-          <p class="value"><span id="curr-text">1.82</span> <span class="unit">A</span></p>
-          <div class="gauge" id="curr-gauge" style="--value: 1.21">
+          <p class="value"><span id="curr-text">–</span> <span class="unit">A</span></p>
+          <div class="gauge" id="curr-gauge" style="--value: 0">
             <div class="ring"></div>
             <div class="needle"></div>
-            <div class="center">1.82</div>
+            <div class="center">–</div>
             <span class="min">0</span>
             <span class="max">15</span>
           </div>
-          <p class="zone"><span class="status ok" id="curr-zone">SAFE</span></p>
+          <p class="zone"><span class="status offline" id="curr-zone">NO DATA</span></p>
         </div>
 
         <!-- Gas (MQ5) (0–100 %, lower is better) -->
         <div class="card gauge-card">
           <h3>Gas (MQ5)</h3>
-          <p class="value"><span id="gas-text">12</span> <span class="unit">%</span></p>
-          <div class="gauge" id="gas-gauge" style="--value: 1.2">
+          <p class="value"><span id="gas-text">–</span> <span class="unit">%</span></p>
+          <div class="gauge" id="gas-gauge" style="--value: 0">
             <div class="ring"></div>
             <div class="needle"></div>
-            <div class="center">12</div>
+            <div class="center">–</div>
             <span class="min">0</span>
             <span class="max">100</span>
           </div>
-          <p class="zone"><span class="status ok" id="gas-zone">SAFE</span></p>
+          <p class="zone"><span class="status offline" id="gas-zone">NO DATA</span></p>
         </div>
 
         <!-- Air quality (MQ135) (0–100 %, lower is better) -->
         <div class="card gauge-card">
           <h3>Air quality (MQ135)</h3>
-          <p class="value"><span id="air-text">20</span> <span class="unit">%</span></p>
-          <div class="gauge" id="air-gauge" style="--value: 2">
+          <p class="value"><span id="air-text">–</span> <span class="unit">%</span></p>
+          <div class="gauge" id="air-gauge" style="--value: 0">
             <div class="ring"></div>
             <div class="needle"></div>
-            <div class="center">20</div>
+            <div class="center">–</div>
             <span class="min">0</span>
             <span class="max">100</span>
           </div>
-          <p class="zone"><span class="status ok" id="air-zone">SAFE</span></p>
+          <p class="zone"><span class="status offline" id="air-zone">NO DATA</span></p>
         </div>
 
         <!-- Motor: status only, no gauge -->
         <div class="card">
           <h3>Motor</h3>
-          <p><span class="status ok">Running</span></p>
+          <p><span class="status offline" id="motor-state">No data</span></p>
         </div>
       </div>
 
@@ -155,42 +155,42 @@
 
       <!-- Temperature chart -->
       <div class="chart-card">
-        <h3 class="chart-title">Temperature <span class="latest"><span id="temp-latest">27.4</span> °C</span></h3>
+        <h3 class="chart-title">Temperature <span class="latest"><span id="temp-latest">–</span> °C</span></h3>
         <p class="chart-stats" id="temp-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="temp-chart"></canvas></div>
       </div>
 
       <!-- Humidity chart -->
       <div class="chart-card">
-        <h3 class="chart-title">Humidity <span class="latest"><span id="hum-latest">48</span> %</span></h3>
+        <h3 class="chart-title">Humidity <span class="latest"><span id="hum-latest">–</span> %</span></h3>
         <p class="chart-stats" id="hum-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="hum-chart"></canvas></div>
       </div>
 
       <!-- Voltage chart -->
       <div class="chart-card">
-        <h3 class="chart-title">Servo voltage <span class="latest"><span id="volt-latest">6.0</span> V</span></h3>
+        <h3 class="chart-title">Servo voltage <span class="latest"><span id="volt-latest">–</span> V</span></h3>
         <p class="chart-stats" id="volt-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="volt-chart"></canvas></div>
       </div>
 
       <!-- Current chart -->
       <div class="chart-card">
-        <h3 class="chart-title">Motor current (total) <span class="latest"><span id="curr-latest">1.82</span> A</span></h3>
+        <h3 class="chart-title">Motor current (total) <span class="latest"><span id="curr-latest">–</span> A</span></h3>
         <p class="chart-stats" id="curr-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="curr-chart"></canvas></div>
       </div>
 
       <!-- Gas (MQ5) chart -->
       <div class="chart-card">
-        <h3 class="chart-title">Gas (MQ5) <span class="latest"><span id="gas-latest">12</span> %</span></h3>
+        <h3 class="chart-title">Gas (MQ5) <span class="latest"><span id="gas-latest">–</span> %</span></h3>
         <p class="chart-stats" id="gas-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="gas-chart"></canvas></div>
       </div>
 
       <!-- Air quality (MQ135) chart -->
       <div class="chart-card">
-        <h3 class="chart-title">Air quality (MQ135) <span class="latest"><span id="air-latest">20</span> %</span></h3>
+        <h3 class="chart-title">Air quality (MQ135) <span class="latest"><span id="air-latest">–</span> %</span></h3>
         <p class="chart-stats" id="air-stats">Min – · Avg – · Max –</p>
         <div class="chart-box"><canvas id="air-chart"></canvas></div>
       </div>
@@ -200,6 +200,9 @@
 
   <!-- Chart.js library (needs internet) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Live connection -->
+  <script src="live.js"></script>
 
   <!-- Page script: gauges + charts -->
   <script>
@@ -221,17 +224,21 @@
               zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 40,  dangerHigh: 70 } }
     };
 
-    const BUCKET_MINUTES = 15;                         // minutes per chart point
-    const MAX_POINTS = 24 * 60 / BUCKET_MINUTES;       // 96 points = 24 h
-    const charts = {};                                 // charts by sensor name
-    const counts = {};                                 // readings in the newest point
+    const BUCKET_MS = 15 * 60 * 1000;                  // one chart point = 15 minutes
+    const MAX_POINTS = 96;                             // 96 points = 24 h
+    const OLD_MS = 10 * 1000;                          // no reading for 10 s = no data
 
-    // Time → 15-min label (12:52 → "12:45")
-    function bucketLabel(date) {
-      const d = new Date(date);
-      d.setMinutes(Math.floor(d.getMinutes() / BUCKET_MINUTES) * BUCKET_MINUTES, 0, 0);
-      return d.toTimeString().slice(0, 5);
-    }
+    const charts = {};                                 // charts by sensor name
+    const lastSeen = {};                               // when each sensor last sent a reading
+    const sums = {};                                   // newest point: sum of its readings
+    const counts = {};                                 // newest point: number of readings
+    let newest = 0;                                    // newest point: start time
+
+    // Start of the 15 minutes (12:52 → 12:45)
+    const bucketStart = (ms) => ms - ms % BUCKET_MS;
+
+    // Time → "12:45"
+    const timeLabel = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
     // Round to the sensor's decimals
     function round(name, value) {
@@ -254,8 +261,12 @@
             fill: true,
             borderWidth: 2,
             tension: 0.35,                  // smooth curve
-            // dot on the newest point only
-            pointRadius: (ctx) => ctx.dataIndex === ctx.dataset.data.length - 1 ? 4 : 0,
+            // dot on the newest point, and on points with no neighbours
+            pointRadius: (ctx) => {
+              const d = ctx.dataset.data, i = ctx.dataIndex;
+              if (i === d.length - 1) return 4;
+              return (d[i - 1] ?? null) === null && (d[i + 1] ?? null) === null ? 2 : 0;
+            },
             pointBackgroundColor: '#2f6fde',
             pointBorderColor: '#ffffff',
             pointBorderWidth: 2,
@@ -315,42 +326,73 @@
           }
         }
       });
-      counts[name] = 0;
     }
 
     // ---------- Min / Avg / Max text ----------
     function updateStats(name) {
-      const data = charts[name].data.datasets[0].data;
-      const unit = SENSORS[name].unit;
-      const min = Math.min(...data);
-      const max = Math.max(...data);
+      const data = charts[name].data.datasets[0].data.filter((v) => v !== null);
+      const stats = document.getElementById(name + '-stats');
+      if (data.length === 0) {
+        stats.textContent = 'No data in the last 24 hours';
+        return;
+      }
       const avg = data.reduce((sum, v) => sum + v, 0) / data.length;
-      document.getElementById(name + '-stats').textContent =
-        'Min ' + round(name, min) + ' · Avg ' + round(name, avg) + ' · Max ' + round(name, max) + ' ' + unit;
+      stats.textContent = 'Min ' + round(name, Math.min(...data)) + ' · Avg ' + round(name, avg) +
+        ' · Max ' + round(name, Math.max(...data)) + ' ' + SENSORS[name].unit;
     }
 
-    // ---------- Add a reading to a chart ----------
-    // Same 15 min → averaged into one point. New 15 min → new point; oldest dropped after 24 h.
-    function addToChart(name, reading, date) {
-      const chart  = charts[name];
-      const labels = chart.data.labels;
-      const data   = chart.data.datasets[0].data;
-      const label  = bucketLabel(date);
+    // ---------- Chart data ----------
 
-      if (labels.length > 0 && labels[labels.length - 1] === label && counts[name] > 0) {
-        counts[name] += 1;                                        // same bucket
-        const last = data[data.length - 1];
-        data[data.length - 1] = round(name, last + (reading - last) / counts[name]);  // running average
-      } else {
-        labels.push(label);                                       // new bucket
-        data.push(round(name, reading));
-        counts[name] = 1;
-        if (labels.length > MAX_POINTS) {                         // keep 24 h only
+    // Fill the charts from the server's 15-minute averages (missing times stay empty)
+    function showHistory(rows) {
+      const byTime = new Map(rows.map((row) => [row.t, row]));
+      newest = bucketStart(Date.now());
+      for (const name in SENSORS) {
+        const labels = [], data = [];
+        for (let i = MAX_POINTS - 1; i >= 0; i--) {
+          const t = newest - i * BUCKET_MS;
+          const point = byTime.get(t)?.[name];
+          labels.push(timeLabel(t));
+          data.push(point ? round(name, point[0]) : null);
+        }
+        const now = byTime.get(newest)?.[name] || [0, 0];
+        sums[name] = now[0] * now[1];
+        counts[name] = now[1];
+        charts[name].data.labels = labels;
+        charts[name].data.datasets[0].data = data;
+        charts[name].update();
+        updateStats(name);
+      }
+    }
+
+    // Move the charts forward to a new 15 minutes
+    function moveTo(bucket) {
+      if (newest >= bucket) return;
+      while (newest < bucket) {
+        newest += BUCKET_MS;
+        for (const name in SENSORS) {
+          const { labels, datasets } = charts[name].data;
+          labels.push(timeLabel(newest));
+          datasets[0].data.push(null);
           labels.shift();
-          data.shift();
+          datasets[0].data.shift();
+          sums[name] = 0;
+          counts[name] = 0;
         }
       }
-      chart.update();
+      for (const name in SENSORS) {
+        charts[name].update();
+        updateStats(name);
+      }
+    }
+
+    // Add a live reading to the newest point's average
+    function addToChart(name, reading) {
+      sums[name] += reading;
+      counts[name] += 1;
+      const data = charts[name].data.datasets[0].data;
+      data[data.length - 1] = round(name, sums[name] / counts[name]);
+      charts[name].update();
       updateStats(name);
     }
 
@@ -380,62 +422,61 @@
       return 'SAFE';
     }
 
-    // Move the needle and update the zone label
-    function setGauge(name, reading) {
-      const gauge = document.getElementById(name + '-gauge');
-      gauge.style.setProperty('--value', toScale(name, reading));
-      gauge.querySelector('.center').textContent = reading;
-      document.getElementById(name + '-text').textContent = reading;
+    const ZONE_STYLE = { SAFE: 'ok', WARNING: 'warning', DANGER: 'danger', 'NO DATA': 'offline' };
 
-      const zone = zoneOf(name, reading);
+    // Show a reading on the gauge (null = no data)
+    function setGauge(name, reading) {
+      const text = reading === null ? '–' : reading;
+      const gauge = document.getElementById(name + '-gauge');
+      gauge.style.setProperty('--value', reading === null ? 0 : toScale(name, reading));
+      gauge.querySelector('.center').textContent = text;
+      document.getElementById(name + '-text').textContent = text;
+      document.getElementById(name + '-latest').textContent = text;
+
+      const zone = reading === null ? 'NO DATA' : zoneOf(name, reading);
       const label = document.getElementById(name + '-zone');
       label.textContent = zone;
-      // ok = green, warning = amber, danger = red
-      label.className = 'status ' + (zone === 'SAFE' ? 'ok' : zone === 'WARNING' ? 'warning' : 'danger');
+      label.className = 'status ' + ZONE_STYLE[zone];
     }
 
-    // ---------- Handle a new live reading ----------
-    function newReading(name, reading) {
-      reading = round(name, reading);
-      setGauge(name, reading);
-      addToChart(name, reading, new Date());
-      document.getElementById(name + '-latest').textContent = reading;
+    // Motor card
+    const MOTOR_STYLE = { running: 'ok', stopped: 'warning', fault: 'danger', 'no data': 'offline' };
+    function setMotor(state) {
+      const label = document.getElementById('motor-state');
+      label.textContent = state[0].toUpperCase() + state.slice(1);
+      label.className = 'status ' + MOTOR_STYLE[state];
     }
 
-    // =========================================================
-    // DEMO DATA (replace with Supabase later)
-    // =========================================================
+    // ---------- Live data ----------
 
-    // Fake but realistic value for a sensor at a given time
-    function demoValue(name, date) {
-      const h = date.getHours() + date.getMinutes() / 60;          // hour as decimal
-      const day = Math.sin((h - 9) / 24 * 2 * Math.PI);            // daily cycle (-1 night, +1 afternoon)
-      const noise = (size) => (Math.random() - 0.5) * size;
-      if (name === 'temp') return 27 + 5 * day + noise(1);
-      if (name === 'hum')  return 50 - 12 * day + noise(4);
-      if (name === 'volt') return 6 + noise(0.2);
-      if (name === 'curr') {
-        const spike = Math.random() < 0.15 ? 1.5 + Math.random() : 0;          // random spike
-        return (h > 8 && h < 18 ? 1.6 : 0.4) + noise(0.6) + spike;             // higher in work hours
+    // A new reading arrived
+    live.onReading = ({ ts, values }) => {
+      moveTo(bucketStart(ts));
+      for (const name in values) {
+        lastSeen[name] = Date.now();
+        if (name === 'motor') { setMotor(values.motor); continue; }
+        setGauge(name, round(name, values[name]));
+        addToChart(name, values[name]);
       }
-      if (name === 'gas')  return 12 + noise(4);
-      if (name === 'air')  return 22 + 8 * day + noise(5);
-    }
+    };
 
-    // Fill charts with 24 h of past demo data
-    function loadHistory() {
-      const now = new Date();
-      for (let i = MAX_POINTS - 1; i >= 1; i--) {
-        const t = new Date(now.getTime() - i * BUCKET_MINUTES * 60 * 1000);
-        for (const name in SENSORS) {
-          charts[name].data.labels.push(bucketLabel(t));
-          charts[name].data.datasets[0].data.push(round(name, demoValue(name, t)));
-        }
+    // Connected: load the last 24 hours
+    live.onConnect = async () => {
+      try {
+        const response = await fetch('/api/history');
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        showHistory(await response.json());
+      } catch (err) {
+        console.error('Could not load history:', err);
       }
-      for (const name in SENSORS) {
-        counts[name] = 0;          // next live reading starts a new point
-        charts[name].update();
-      }
+    };
+
+    // Every second: clear sensors that went quiet, keep the time axis moving
+    function checkOld() {
+      const isOld = (name) => Date.now() - (lastSeen[name] || 0) > OLD_MS;
+      for (const name in SENSORS) if (isOld(name)) setGauge(name, null);
+      if (isOld('motor')) setMotor('no data');
+      moveTo(bucketStart(Date.now()));
     }
 
     // ---------- Start ----------
@@ -443,15 +484,9 @@
       applyZones(name);
       makeChart(name);
     }
-    loadHistory();
-
-    // New demo reading every 2 seconds
-    function fakeReadings() {
-      const now = new Date();
-      for (const name in SENSORS) newReading(name, demoValue(name, now));
-    }
-    fakeReadings();
-    setInterval(fakeReadings, 2000);
+    showHistory([]);
+    checkOld();
+    setInterval(checkOld, 1000);
   </script>
 
 </body>
