@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import mqtt from 'mqtt';
 import { WebSocketServer } from 'ws';
 import { getHistory, saveReading, closeDb } from './db.js';
-import { parseReading, parseStatus } from './readings.js';
+import { parsePulse, parseReading, parseStatus } from './readings.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const TOPICS = ['servosphere/sensors/#', 'servosphere/status/#'];
@@ -42,12 +42,21 @@ function broadcast(message) {
 
 const lastReadings = new Map();   // newest message per topic
 const nodes = {};                 // node name -> state
+const pulses = {};                // node name -> time of its last pulse
 
 // Without the gateway we can't know how the other nodes are doing
 function statusMessage() {
   const gateway = nodes.gateway ?? 'unknown';
   const other = (name) => (gateway === 'online' ? nodes[name] ?? 'unknown' : 'unknown');
   return { type: 'status', nodes: { gateway, sensor: other('sensor'), motors: other('motors') } };
+}
+
+// Send the age, not the time, because the viewer's clock can be wrong
+const pulseMessage = (node) => ({ type: 'pulse', node, age: Date.now() - pulses[node] });
+
+function savePulse(node) {
+  pulses[node] = Date.now();
+  broadcast(pulseMessage(node));
 }
 
 wss.on('connection', (viewer) => {
@@ -58,6 +67,7 @@ wss.on('connection', (viewer) => {
 
   // Send the current state right away
   viewer.send(JSON.stringify(statusMessage()));
+  for (const node in pulses) viewer.send(JSON.stringify(pulseMessage(node)));
   for (const message of lastReadings.values()) {
     if (Date.now() - message.ts < FRESH_MS) viewer.send(JSON.stringify(message));
   }
@@ -92,7 +102,14 @@ client.subscribe(TOPICS, (err, granted) => {
   else console.log('Listening to', TOPICS.join(', '));
 });
 
-client.on('message', async (topic, message) => {
+client.on('message', async (topic, message, packet) => {
+  // Pulse from an ESP (a stored one is old, so skip it)
+  const pulse = parsePulse(topic);
+  if (pulse) {
+    if (!packet.retain) savePulse(pulse);
+    return;
+  }
+
   // Node online / offline
   const status = parseStatus(topic, message);
   if (status) {

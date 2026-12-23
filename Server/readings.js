@@ -36,8 +36,15 @@ export function parseReading(topic, message) {
 
 // Returns { node, state } for servosphere/status/<node>, or null
 export function parseStatus(topic, message) {
-  const [, kind, node] = topic.split('/');
-  if (kind !== 'status' || !NODES.includes(node)) return null;
+  const [, kind, node, extra] = topic.split('/');
+  if (kind !== 'status' || extra !== undefined || !NODES.includes(node)) return null;
   const state = parseObject(message)?.state;
   return NODE_STATES.includes(state) ? { node, state } : null;
+}
+
+// Returns the node name for servosphere/status/<node>/pulse, or null
+export function parsePulse(topic) {
+  const [, kind, node, extra, more] = topic.split('/');
+  const isPulse = kind === 'status' && extra === 'pulse' && more === undefined;
+  return isPulse && NODES.includes(node) ? node : null;
 }

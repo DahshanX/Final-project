@@ -66,11 +66,15 @@ Uses the existing `Packet` from the remote firmware (8 bytes):
 | `0x103` | Gyroscope | motors → gateway | 10 Hz | 3 × int16 (0.1 °/s): X, Y, Z |
 | `0x104` | Arm power | motors → gateway | 1 Hz | uint16 voltage (mV), uint16 total motor current (mA), int16 arm temp (0.01 °C), `[6]` motor status |
 | `0x200` | Environment | sensor → gateway | every 2 s | int16 air temp (0.01 °C), uint16 humidity, uint16 gas, uint16 air quality (all 0.01 %) |
-| `0x700 + node` | Heartbeat | every node | 1 Hz | `[0]` state (0 ok, 1 warning, 2 error), `[1]` uptime (min, wraps) |
+| `0x700 + node` | Heartbeat (pulse) | every node | 1 Hz | `[0]` state (0 ok, 1 warning, 2 error), `[1]` uptime (min, wraps) |
 
 **Arm actions (`0x011`, byte 0):** `1` home · `2` open gripper · `3` close gripper · `4` replay macro (arg = macro id) · `5` start recording · `6` stop recording
 
 **Fault bits (`0x102`, bytes 4–5):** bit 0 over-current · bit 1 joint limit · bit 2 remote lost · bit 3 E-STOP active
+
+**Motor status (`0x104`, byte 6):** `0` stopped · `1` running · `2` fault
+
+**Broken sensor:** send `0x7FFF` for a signed value or `0xFFFF` for an unsigned one. The gateway leaves it out.
 
 ### 3.2 Who controls the arm
 
@@ -108,7 +112,7 @@ Uses the existing `Packet` from the remote firmware (8 bytes):
 ### 3.3 Wiring
 
 - **All three CAN nodes are ESP32** (gateway, motors node, sensor node). CAN is built in (TWAI), so each only needs a 3.3 V transceiver: **SN65HVD230**. No MCP2515 needed.
-- Connect the ESP32's TWAI TX/RX pins (any free GPIOs, set in code) to the transceiver's D/R pins.
+- Connect the ESP32's TWAI TX/RX pins (suggested: TX GPIO 32, RX GPIO 33, set in code) to the transceiver's D/R pins.
 - Put a **120 Ω resistor at each end** of the bus. Use twisted pair for CAN-H and CAN-L, and share ground between nodes.
 - The motors node also drives the **nRF24L01 over SPI**, so keep those SPI pins separate from the CAN pins.
 
@@ -128,11 +132,14 @@ Uses the existing `Packet` from the remote firmware (8 bytes):
 | `servosphere/arm/state` | 0 | no | 10 Hz | `{"ts":…,"angles":[45,72,110,15,90,0],"mode":1,"slow":false,"parking":false,"source":"remote"}` |
 | `servosphere/arm/telemetry` | 0 | no | 2 Hz | `{"ts":…,"currents":[0.76,1.72,1.04,0.48,0.35,0.2],"gyro":[1.4,-0.6,12.8],"temp":31.5,"faults":[]}` |
 | `servosphere/status/<node>` | 1 | **yes** | on change | `{"state":"online"}` · nodes: `gateway`, `motors`, `sensor` |
+| `servosphere/status/<node>/pulse` | 0 | no | 1 Hz | `{"up":12}` (minutes since start), sent for each heartbeat |
 | `servosphere/arm/ack` | 1 | no | on event | `{"id":"c-1042","ok":true}` |
 
 **Gateway offline:** the gateway sets a last-will message on `servosphere/status/gateway` = `{"state":"offline"}` (retained). The broker publishes it if the gateway drops.
 
 **Node offline:** if no CAN heartbeat arrives for 3 s, the gateway publishes `offline` for that node.
+
+**Pulse:** the gateway sends its own pulse every second, and one for each CAN heartbeat it receives. The dashboard shows how long ago the last one was, and turns red after 5 s.
 
 ### 4.2 Server → gateway
 
