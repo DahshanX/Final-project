@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>24 h history - ServoSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="history.html" data-history>
+
+  <!-- The title bar, status bar, menu and navigation come from shell.js -->
+  <main class="rows">
+
+    <!-- SUMMARY CARDS: for the chosen sensor and time -->
+    <section class="cards four" id="cards" aria-label="Summary"></section>
+
+    <!-- CHOOSE: sensor and time -->
+    <section class="box toolbar">
+      <div class="buttons" id="sensor-buttons" role="group" aria-label="Sensor"></div>
+      <div class="buttons" id="hour-buttons" role="group" aria-label="Time"></div>
+    </section>
+
+    <!-- CHART -->
+    <section class="box">
+      <div class="box-head">
+        <h2 id="chart-title"></h2>
+        <p class="note">Each point is a 15-minute average. Grey areas have no data.</p>
+      </div>
+      <div class="chart-box"><canvas id="chart" role="img" aria-label="Line chart of the chosen sensor"></canvas></div>
+    </section>
+
+    <div class="wide-left">
+
+      <!-- STATISTICS: every sensor -->
+      <section class="box">
+        <div class="box-head"><h2>All sensors</h2><p class="note" id="table-hours"></p></div>
+        <div class="table-box">
+          <table>
+            <thead><tr><th>Sensor</th><th>Lowest</th><th>Average</th><th>Highest</th><th class="hide-phone">Data</th><th class="hide-phone">Shape</th></tr></thead>
+            <tbody id="stat-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="stack">
+        <!-- LIMITS of the chosen sensor -->
+        <section class="box">
+          <div class="box-head"><h2>Limits</h2><a href="system.html">All limits</a></div>
+          <dl class="pairs" id="limits"></dl>
+        </section>
+
+        <!-- EVENTS in the last 24 h -->
+        <section class="box">
+          <div class="box-head"><h2>Events, last 24 h</h2><a href="alarms.html">Alarms</a></div>
+          <ul class="events" id="events"></ul>
+        </section>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Chart.js library (needs internet) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Shared scripts: sensor limits, page frame, live data -->
+  <script src="sensors.js"></script>
+  <script src="shell.js"></script>
+  <script src="live.js"></script>
+
+  <!-- Page script -->
+  <script>
+    const HOURS = [3, 6, 12, 24];
+    let chosen = 'temp';
+    let hours = 24;
+    let chart;
+
+    const shortTime = (ms) => new Date(ms).toTimeString().slice(0, 5);
+
+    // ---------- Buttons ----------
+    byId('sensor-buttons').innerHTML = Object.entries(SENSORS).map(([name, s]) =>
+      `<button class="pick" data-sensor="${name}">${s.label}</button>`).join('');
+    byId('hour-buttons').innerHTML = HOURS.map((h) =>
+      `<button class="pick" data-hours="${h}">${h} h</button>`).join('');
+
+    document.querySelector('main').addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (button?.dataset.sensor) chosen = button.dataset.sensor;
+      else if (button?.dataset.hours) hours = Number(button.dataset.hours);
+      else return;
+      draw();
+    });
+
+    // ---------- Data ----------
+    // One point per 15 minutes; null where there is no data
+    function points(name) {
+      const byTime = new Map((live.history ?? []).map((row) => [row.t, row[name]]));
+      const last = Date.now() - Date.now() % BUCKET_MS;
+      const list = [];
+      for (let i = hours * 4 - 1; i >= 0; i--) {
+        const t = last - i * BUCKET_MS;
+        const [value, count] = byTime.get(t) ?? [null, 0];
+        list.push({ t, value, count });
+      }
+      return list;
+    }
+
+    function stats(name) {
+      const all = points(name);
+      const data = all.filter((p) => p.value !== null);
+      if (!data.length) return null;
+      const count = data.reduce((sum, p) => sum + p.count, 0);
+      return {
+        low: data.reduce((a, b) => (b.value < a.value ? b : a)),
+        high: data.reduce((a, b) => (b.value > a.value ? b : a)),
+        average: data.reduce((sum, p) => sum + p.value * p.count, 0) / count,
+        coverage: Math.round(data.length / all.length * 100)
+      };
+    }
+
+    // ---------- Chart ----------
+    const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+    // Grey areas where data is missing
+    const gapPlugin = {
+      id: 'gaps',
+      beforeDatasetsDraw({ ctx, chartArea: area, scales, data }) {
+        const values = data.datasets[0].data;
+        const step = area.width / Math.max(1, values.length - 1);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(area.left, area.top, area.width, area.height);
+        ctx.clip();
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = color('--off');
+        values.forEach((value, i) => {
+          if (value === null) ctx.fillRect(scales.x.getPixelForValue(i) - step / 2, area.top, step + 0.5, area.height);
+        });
+        ctx.restore();
+      }
+    };
+
+    const line = (label, value, lineColor, length) => ({
+      label, data: Array(length).fill(value), borderColor: lineColor, borderDash: [7, 5], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0
+    });
+
+    function drawChart() {
+      if (!window.Chart) return;                 // no internet
+      const s = SENSORS[chosen], list = points(chosen), found = stats(chosen);
+
+      // Scale: the readings, the warning limits, and at least "span" tall
+      const seen = [...s.warn.filter((limit) => limit), ...(found ? [found.low.value, found.high.value] : [])];
+      let low = Math.min(...seen), high = Math.max(...seen);
+      const pad = Math.max((high - low) * 0.1, (s.span - (high - low)) / 2);
+      low = Math.max(0, low - pad);
+      high += pad;
+
+      const sets = [{
+        label: s.label,
+        data: list.map((p) => (p.value === null ? null : Number(fixed(chosen, p.value)))),
+        borderColor: color('--blue'),
+        backgroundColor: color('--blue'),
+        borderWidth: 2.5,
+        tension: 0.3,
+        // dot only on points with no neighbours
+        pointRadius: (ctx) => ((ctx.dataset.data[ctx.dataIndex - 1] ?? null) === null &&
+                               (ctx.dataset.data[ctx.dataIndex + 1] ?? null) === null ? 3 : 0),
+        pointHoverRadius: 6
+      }];
+      for (const [text, limits, lineColor] of [['Warning limit', s.warn, '--amber'], ['Alarm limit', s.alarm, '--red']]) {
+        for (const limit of limits) {
+          if (limit && limit >= low && limit <= high) sets.push(line(text, limit, color(lineColor), list.length));
+        }
+      }
+
+      const every = hours > 12 ? 3 : hours > 6 ? 2 : 1;       // hours between time labels
+      const config = {
+        type: 'line',
+        data: { labels: list.map((p) => shortTime(p.t)), datasets: sets },
+        plugins: [gapPlugin],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: color('--text'), usePointStyle: true, pointStyle: 'line',
+                                filter: (item, data) => data.datasets.findIndex((d) => d.label === item.text) === item.datasetIndex } },
+            tooltip: { filter: (item) => item.datasetIndex === 0, displayColors: false, padding: 10,
+                       callbacks: { label: (item) => item.formattedValue + ' ' + s.unit } }
+          },
+          scales: {
+            x: { grid: { display: false }, border: { color: color('--grey') },
+                 ticks: { color: color('--grey'), autoSkip: false, maxRotation: 0,
+                          callback(value) {
+                            const text = this.getLabelForValue(value);
+                            return text.endsWith(':00') && parseInt(text, 10) % every === 0 ? text : '';
+                          } } },
+            y: { min: low, max: high, grid: { color: color('--line') }, border: { display: false },
+                 ticks: { color: color('--grey'), maxTicksLimit: 7, includeBounds: false } }
+          }
+        }
+      };
+      Chart.defaults.font.family = '"Fira Sans", "Segoe UI", Arial, sans-serif';
+      chart?.destroy();
+      chart = new Chart(byId('chart'), config);
+    }
+
+    // Small line in the table
+    function sparkline(name) {
+      const list = points(name), found = stats(name);
+      if (!found) return '–';
+      const middle = (found.low.value + found.high.value) / 2;
+      const height = Math.max(found.high.value - found.low.value, SENSORS[name].span);
+      let path = '', pen = 'M';
+      list.forEach((p, i) => {
+        if (p.value === null) { pen = 'M'; return; }
+        const x = (i / (list.length - 1) * 126 + 2).toFixed(1);
+        const y = (15 - (p.value - middle) / height * 24).toFixed(1);
+        path += pen + x + ' ' + y + (pen === 'M' ? 'h.1' : '');
+        pen = 'L';
+      });
+      return `<svg class="sparkline" viewBox="0 0 130 30" aria-hidden="true"><path d="${path}" stroke-linecap="round"/></svg>`;
+    }
+
+    // ---------- Draw ----------
+    function drawCards() {
+      const s = SENSORS[chosen], found = stats(chosen), now = current(chosen);
+      const card = (title, value, info) => `<div class="card box"><h3>${title}</h3>
+        <p class="big">${value === null ? '–' : fixed(chosen, value)} <span class="unit">${s.unit}</span></p><p class="note">${info}</p></div>`;
+      setHtml('cards',
+        card(s.label + ' now', now, now === null ? 'No live data' : 'Live') +
+        card('Highest', found?.high.value ?? null, found ? 'at ' + shortTime(found.high.t) : 'No data') +
+        card('Lowest', found?.low.value ?? null, found ? 'at ' + shortTime(found.low.t) : 'No data') +
+        card('Average', found?.average ?? null, found ? `Data for ${found.coverage} % of the time` : 'No data'));
+    }
+
+    function draw() {
+      const s = SENSORS[chosen];
+      for (const button of document.querySelectorAll('.pick')) {
+        button.setAttribute('aria-pressed', button.dataset.sensor === chosen || Number(button.dataset.hours) === hours);
+      }
+      byId('chart-title').textContent = `${s.label} (${s.unit}), last ${hours} hours`;
+      byId('table-hours').textContent = `Last ${hours} hours, from 15-minute averages`;
+      drawCards();
+      drawChart();
+
+      setHtml('stat-rows', Object.keys(SENSORS).map((name) => {
+        const found = stats(name);
+        const cell = (value) => `<td class="number">${found ? withUnit(name, value) : '–'}</td>`;
+        return `<tr class="${name === chosen ? 'chosen' : ''}">
+          <td><button class="name-button" data-sensor="${name}">${SENSORS[name].label}</button></td>
+          ${cell(found?.low.value)}${cell(found?.average)}${cell(found?.high.value)}
+          <td class="hide-phone">${found ? found.coverage : 0} %</td><td class="hide-phone">${sparkline(name)}</td></tr>`;
+      }).join(''));
+
+      setHtml('limits', `<div><dt>Warning</dt><dd>${limitText(chosen, 'warn')}</dd></div>
+        <div><dt>Alarm</dt><dd>${limitText(chosen, 'alarm')}</dd></div>
+        <div><dt>Sensor</dt><dd>${s.part}, ${s.node}</dd></div>`);
+    }
+
+    function drawEvents() {
+      const day = allAlarms().filter((entry) => (entry.end ?? Date.now()) > Date.now() - 24 * 3600_000).slice(0, 8);
+      setHtml('events', day.map((entry) =>
+        `<li><span>${shortTime(entry.start)} · ${alarmTitle(entry)}</span>
+         <b>${entry.limit === null ? capital(entry.level) : withUnit(entry.key, entry.value)}</b></li>`).join('') ||
+        '<li><span class="note">Nothing went outside its limits.</span></li>');
+    }
+
+    // Redraw the chart only when there is new history
+    let drawnHistory;
+    document.addEventListener('live', () => {
+      drawCards();
+      drawEvents();
+      if (drawnHistory !== live.history) { drawnHistory = live.history; draw(); }
+    });
+    document.addEventListener('theme', draw);
+    draw();
+
+    // ---------- Save the table as a file ----------
+    addOption('save', 'Save as CSV', () => {
+      const names = Object.keys(SENSORS);
+      const columns = names.map(points);
+      const lines = columns[0].map((p, i) => [new Date(p.t).toISOString(),
+        ...names.map((name, n) => (columns[n][i].value === null ? '' : fixed(name, columns[n][i].value)))].join(','));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([['time,' + names.join(','), ...lines].join('\n')], { type: 'text/csv' }));
+      link.download = 'servosphere-history.csv';
+      link.click();
+      URL.revokeObjectURL(link.href);
+    });
+  </script>
+
+</body>
+</html>

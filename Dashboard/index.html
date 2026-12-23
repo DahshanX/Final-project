@@ -1,492 +1,245 @@
 <!DOCTYPE html>
-<!-- PAGE 1 of 3: Sensor readings -->
 <html lang="en">
-
 <head>
-  <!-- Character set (shows symbols like °) -->
   <meta charset="UTF-8">
-
-  <!-- Browser tab title -->
-  <title>Dashboard · Sensor readings</title>
-
-  <!-- Shared stylesheet -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overview - ServoSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
+<body data-page="index.html" data-history>
 
-<body>
+  <!-- The title bar, status bar, menu and navigation come from shell.js -->
+  <main class="rows">
 
-  <!-- HEADER: title, device status, tabs -->
-  <header>
-    <h1>IoT Monitoring &amp; Robotic Arm</h1>
+    <!-- SUMMARY: how is the whole system doing? -->
+    <section class="box summary" id="summary" aria-label="Summary">
+      <span id="summary-state"></span>
+      <span id="summary-reason"></span>
+      <span class="counts" id="summary-counts"></span>
+    </section>
 
-    <!-- Device status -->
-    <p class="device-status">
-      Gateway <span class="status offline" id="status-gateway">Unknown</span>
-      Server <span class="status offline" id="status-server">Unknown</span>
-      Sensor node <span class="status offline" id="status-sensor">Unknown</span>
-      Arm <span class="status offline" id="status-motors">Unknown</span>
-      <span class="last-update">Last update: <span id="last-update">–</span></span>
-    </p>
+    <!-- DEVICES: one card per ESP32, and the server -->
+    <section class="cards four" id="devices" aria-label="Devices"></section>
 
-    <!-- Tabs: "active" marks the current page -->
-    <div class="tabs">
-      <a href="index.html" class="tab active">Sensor readings</a>
-      <a href="arm.html" class="tab">Robotic arm &amp; macros</a>
-      <a href="camera.html" class="tab">Camera</a>
-    </div>
-  </header>
-
-  <!-- MAIN: page content -->
-  <main>
-
-    <!-- SENSOR GAUGES -->
-    <div class="box">
-      <h2>Sensor readings</h2>
-
-      <!-- One card per sensor. --value = reading on a 0–10 scale -->
-      <div class="card-row">
-
-        <!-- Temperature (0–50 °C) -->
-        <div class="card gauge-card">
-          <h3>Temperature</h3>
-          <p class="value"><span id="temp-text">–</span> <span class="unit">°C</span></p>
-          <div class="gauge" id="temp-gauge" style="--value: 0">
-            <div class="ring"></div>
-            <div class="needle"></div>
-            <div class="center">–</div>
-            <span class="min">0</span>
-            <span class="max">50</span>
-          </div>
-          <p class="zone"><span class="status offline" id="temp-zone">NO DATA</span></p>
-        </div>
-
-        <!-- Humidity (0–100 %) -->
-        <div class="card gauge-card">
-          <h3>Humidity</h3>
-          <p class="value"><span id="hum-text">–</span> <span class="unit">%</span></p>
-          <div class="gauge" id="hum-gauge" style="--value: 0">
-            <div class="ring"></div>
-            <div class="needle"></div>
-            <div class="center">–</div>
-            <span class="min">0</span>
-            <span class="max">100</span>
-          </div>
-          <p class="zone"><span class="status offline" id="hum-zone">NO DATA</span></p>
-        </div>
-
-        <!-- Servo voltage (4–8 V) -->
-        <div class="card gauge-card">
-          <h3>Servo voltage</h3>
-          <p class="value"><span id="volt-text">–</span> <span class="unit">V</span></p>
-          <div class="gauge" id="volt-gauge" style="--value: 0">
-            <div class="ring"></div>
-            <div class="needle"></div>
-            <div class="center">–</div>
-            <span class="min">4</span>
-            <span class="max">8</span>
-          </div>
-          <p class="zone"><span class="status offline" id="volt-zone">NO DATA</span></p>
-        </div>
-
-        <!-- Total motor current (0–15 A) -->
-        <div class="card gauge-card">
-          <h3>Motor current (total)</h3>
-          <p class="value"><span id="curr-text">–</span> <span class="unit">A</span></p>
-          <div class="gauge" id="curr-gauge" style="--value: 0">
-            <div class="ring"></div>
-            <div class="needle"></div>
-            <div class="center">–</div>
-            <span class="min">0</span>
-            <span class="max">15</span>
-          </div>
-          <p class="zone"><span class="status offline" id="curr-zone">NO DATA</span></p>
-        </div>
-
-        <!-- Gas (MQ5) (0–100 %, lower is better) -->
-        <div class="card gauge-card">
-          <h3>Gas (MQ5)</h3>
-          <p class="value"><span id="gas-text">–</span> <span class="unit">%</span></p>
-          <div class="gauge" id="gas-gauge" style="--value: 0">
-            <div class="ring"></div>
-            <div class="needle"></div>
-            <div class="center">–</div>
-            <span class="min">0</span>
-            <span class="max">100</span>
-          </div>
-          <p class="zone"><span class="status offline" id="gas-zone">NO DATA</span></p>
-        </div>
-
-        <!-- Air quality (MQ135) (0–100 %, lower is better) -->
-        <div class="card gauge-card">
-          <h3>Air quality (MQ135)</h3>
-          <p class="value"><span id="air-text">–</span> <span class="unit">%</span></p>
-          <div class="gauge" id="air-gauge" style="--value: 0">
-            <div class="ring"></div>
-            <div class="needle"></div>
-            <div class="center">–</div>
-            <span class="min">0</span>
-            <span class="max">100</span>
-          </div>
-          <p class="zone"><span class="status offline" id="air-zone">NO DATA</span></p>
-        </div>
-
-        <!-- Motor: status only, no gauge -->
-        <div class="card">
-          <h3>Motor</h3>
-          <p><span class="status offline" id="motor-state">No data</span></p>
-        </div>
+    <!-- LIVE GAUGES: one card per sensor (filled by the script) -->
+    <section class="box">
+      <div class="box-head">
+        <h2>Live readings</h2>
+        <p class="note">Motor current is the total of all motors. Gas and air quality: lower is better.</p>
       </div>
+      <div class="gauges" id="gauges"></div>
+    </section>
 
-      <!-- Gas sensors show a level, not ppm -->
-      <p class="note">Gas and air quality are relative levels: lower is better.</p>
+    <div class="wide-left">
 
-      <!-- Gauge color legend -->
-      <ul class="legend">
-        <li style="--c:#22a04b">Safe</li>
-        <li style="--c:#f5b51b">Warning</li>
-        <li style="--c:#e04848">Danger</li>
-      </ul>
+      <!-- MOTORS: one card per joint -->
+      <section class="box">
+        <div class="box-head">
+          <h2>Motors</h2>
+          <a href="arm.html">Arm &amp; camera</a>
+        </div>
+        <div class="cards three pairs-on-phone" id="motors"></div>
+        <p class="note">Angles and currents of each motor show here once the arm sends them.</p>
+      </section>
+
+      <!-- ARM: a drawing, colored by the motor state -->
+      <section class="box">
+        <div class="box-head">
+          <h2>Robotic arm</h2>
+          <span id="arm-state"></span>
+        </div>
+        <svg class="arm-picture none" id="arm-picture" viewBox="0 0 420 270" role="img" aria-label="Drawing of the arm with its 6 motors">
+          <!-- Belt with circuit boards -->
+          <rect class="belt" x="196" y="222" width="224" height="12" rx="6"/>
+          <path class="steel" stroke-width="8" d="M226 238v26M390 238v26"/>
+          <rect class="board" x="216" y="212" width="42" height="9" rx="2"/>
+          <rect class="board" x="360" y="212" width="42" height="9" rx="2"/>
+          <!-- Base -->
+          <rect class="base" x="34" y="238" width="124" height="28" rx="5"/>
+          <path class="base" d="M58 236l12-44h52l12 44z"/>
+          <!-- Arm: shoulder, elbow, wrist -->
+          <path class="body" stroke-width="32" d="M96 172L158 74"/>
+          <path class="body" stroke-width="24" d="M158 74L306 96"/>
+          <path class="body" stroke-width="17" d="M306 96v42"/>
+          <!-- Gripper holding a board -->
+          <path class="solid" d="M284 150h44v10h-44z"/>
+          <path class="steel" stroke-width="7" d="M288 162v24M324 162v24"/>
+          <rect class="board" x="292" y="180" width="28" height="8" rx="2"/>
+          <!-- Motor numbers -->
+          <circle class="joint" cx="96" cy="216" r="13"/><text x="96" y="221">1</text>
+          <circle class="joint" cx="96" cy="172" r="15"/><text x="96" y="177">2</text>
+          <circle class="joint" cx="158" cy="74" r="14"/><text x="158" y="79">3</text>
+          <circle class="joint" cx="306" cy="96" r="12"/><text x="306" y="101">4</text>
+          <circle class="joint" cx="306" cy="130" r="11"/><text x="306" y="135">5</text>
+          <circle class="joint" cx="306" cy="156" r="11"/><text x="306" y="161">6</text>
+        </svg>
+        <p class="note">A drawing, not the live position.</p>
+      </section>
     </div>
 
-    <!-- HISTORY: one line chart per sensor -->
-    <div class="box">
-      <h2>Last 24 hours</h2>
-      <p class="note">Each point is the average of 15 minutes of readings. Point at a line to see the exact value and time.</p>
+    <div class="wide-left">
 
-      <!-- Temperature chart -->
-      <div class="chart-card">
-        <h3 class="chart-title">Temperature <span class="latest"><span id="temp-latest">–</span> °C</span></h3>
-        <p class="chart-stats" id="temp-stats">Min – · Avg – · Max –</p>
-        <div class="chart-box"><canvas id="temp-chart"></canvas></div>
-      </div>
+      <!-- SENSORS: state of every sensor -->
+      <section class="box">
+        <div class="box-head">
+          <h2>Sensors</h2>
+          <a href="history.html">24 h history</a>
+        </div>
+        <div class="table-box">
+          <table>
+            <thead><tr><th>Sensor</th><th>Reading</th><th>State</th><th class="hide-phone">Warning limit</th></tr></thead>
+            <tbody id="sensor-rows"></tbody>
+          </table>
+        </div>
+      </section>
 
-      <!-- Humidity chart -->
-      <div class="chart-card">
-        <h3 class="chart-title">Humidity <span class="latest"><span id="hum-latest">–</span> %</span></h3>
-        <p class="chart-stats" id="hum-stats">Min – · Avg – · Max –</p>
-        <div class="chart-box"><canvas id="hum-chart"></canvas></div>
-      </div>
-
-      <!-- Voltage chart -->
-      <div class="chart-card">
-        <h3 class="chart-title">Servo voltage <span class="latest"><span id="volt-latest">–</span> V</span></h3>
-        <p class="chart-stats" id="volt-stats">Min – · Avg – · Max –</p>
-        <div class="chart-box"><canvas id="volt-chart"></canvas></div>
-      </div>
-
-      <!-- Current chart -->
-      <div class="chart-card">
-        <h3 class="chart-title">Motor current (total) <span class="latest"><span id="curr-latest">–</span> A</span></h3>
-        <p class="chart-stats" id="curr-stats">Min – · Avg – · Max –</p>
-        <div class="chart-box"><canvas id="curr-chart"></canvas></div>
-      </div>
-
-      <!-- Gas (MQ5) chart -->
-      <div class="chart-card">
-        <h3 class="chart-title">Gas (MQ5) <span class="latest"><span id="gas-latest">–</span> %</span></h3>
-        <p class="chart-stats" id="gas-stats">Min – · Avg – · Max –</p>
-        <div class="chart-box"><canvas id="gas-chart"></canvas></div>
-      </div>
-
-      <!-- Air quality (MQ135) chart -->
-      <div class="chart-card">
-        <h3 class="chart-title">Air quality (MQ135) <span class="latest"><span id="air-latest">–</span> %</span></h3>
-        <p class="chart-stats" id="air-stats">Min – · Avg – · Max –</p>
-        <div class="chart-box"><canvas id="air-chart"></canvas></div>
-      </div>
+      <!-- ACTIVE ALARMS -->
+      <section class="box">
+        <div class="box-head">
+          <h2>Active alarms</h2>
+          <a href="alarms.html">All alarms</a>
+        </div>
+        <div id="active-alarms"></div>
+      </section>
     </div>
 
   </main>
 
-  <!-- Chart.js library (needs internet) -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-
-  <!-- Live connection -->
+  <!-- Shared scripts: sensor limits, page frame, live data -->
+  <script src="sensors.js"></script>
+  <script src="shell.js"></script>
   <script src="live.js"></script>
 
-  <!-- Page script: gauges + charts -->
+  <!-- Page script -->
   <script>
-    // ---------- Sensor settings ----------
-    // unit: label | min/max: gauge range | decimals: rounding
-    // zones: limits in real units (outside danger = DANGER, outside warn = WARNING, else SAFE)
-    const SENSORS = {
-      temp: { unit: '°C', min: 0, max: 50,  decimals: 1,
-              zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 35,  dangerHigh: 42 } },
-      hum:  { unit: '%',  min: 0, max: 100, decimals: 0,
-              zones: { dangerLow: 20,   warnLow: 30,   warnHigh: 60,  dangerHigh: 80 } },
-      volt: { unit: 'V',  min: 4, max: 8,   decimals: 2,
-              zones: { dangerLow: 4.8,  warnLow: 5.5,  warnHigh: 6.6, dangerHigh: 7.2 } },
-      curr: { unit: 'A',  min: 0, max: 15,  decimals: 2,
-              zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 6,   dangerHigh: 10 } },
-      gas:  { unit: '%',  min: 0, max: 100, decimals: 0,
-              zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 40,  dangerHigh: 70 } },
-      air:  { unit: '%',  min: 0, max: 100, decimals: 0,
-              zones: { dangerLow: 0,    warnLow: 0,    warnHigh: 40,  dangerHigh: 70 } }
-    };
+    const MOTORS = ['Base', 'Shoulder', 'Elbow', 'Wrist pitch', 'Wrist roll', 'Gripper'];
+    const STATE_STYLE = { online: 'ok', warning: 'warning', offline: 'alarm', unknown: 'none' };
+    const ZONE_TEXT = { ok: 'Safe', warning: 'Warning', alarm: 'Alarm', none: 'No data' };
+    const label = (style, text) => `<span class="status ${style}">${text}</span>`;
 
-    const BUCKET_MS = 15 * 60 * 1000;                  // one chart point = 15 minutes
-    const MAX_POINTS = 96;                             // 96 points = 24 h
-    const OLD_MS = 10 * 1000;                          // no reading for 10 s = no data
-
-    const charts = {};                                 // charts by sensor name
-    const lastSeen = {};                               // when each sensor last sent a reading
-    const sums = {};                                   // newest point: sum of its readings
-    const counts = {};                                 // newest point: number of readings
-    let newest = 0;                                    // newest point: start time
-
-    // Start of the 15 minutes (12:52 → 12:45)
-    const bucketStart = (ms) => ms - ms % BUCKET_MS;
-
-    // Time → "12:45"
-    const timeLabel = (ms) => new Date(ms).toTimeString().slice(0, 5);
-
-    // Round to the sensor's decimals
-    function round(name, value) {
-      return Number(Number(value).toFixed(SENSORS[name].decimals));
+    // ok / warning / alarm / none
+    function zoneOf(name) {
+      const value = current(name);
+      return value === null ? 'none' : limitHit(name, value)?.level ?? 'ok';
     }
 
-    // ---------- Create a line chart ----------
-    function makeChart(name) {
-      const unit = SENSORS[name].unit;
-      const canvas = document.getElementById(name + '-chart');
+    // ---------- Build the gauges once ----------
+    // Reading -> 0-10 on the gauge
+    const toScale = (name, value) => (value - SENSORS[name].min) / (SENSORS[name].max - SENSORS[name].min) * 10;
 
-      charts[name] = new Chart(canvas, {
-        type: 'line',
-        data: {
-          labels: [],                       // x: times
-          datasets: [{
-            data: [],                       // y: readings
-            borderColor: '#2f6fde',         // line color
-            backgroundColor: 'rgba(47, 111, 222, 0.10)',  // fill under line
-            fill: true,
-            borderWidth: 2,
-            tension: 0.35,                  // smooth curve
-            // dot on the newest point, and on points with no neighbours
-            pointRadius: (ctx) => {
-              const d = ctx.dataset.data, i = ctx.dataIndex;
-              if (i === d.length - 1) return 4;
-              return (d[i - 1] ?? null) === null && (d[i + 1] ?? null) === null ? 2 : 0;
-            },
-            pointBackgroundColor: '#2f6fde',
-            pointBorderColor: '#ffffff',
-            pointBorderWidth: 2,
-            pointHoverRadius: 6
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: false,
-          interaction: { mode: 'index', intersect: false },
-          plugins: {
-            legend: { display: false },
-            // Hover tooltip
-            tooltip: {
-              backgroundColor: '#1e2a44',
-              padding: 10,
-              displayColors: false,
-              callbacks: {
-                title: (items) => items[0].label + ' (15-min average)',
-                label: (item) => item.parsed.y + ' ' + unit
-              }
-            }
-          },
-          scales: {
-            // X axis: time, labelled every 3 hours
-            x: {
-              title: { display: true, text: 'Time (last 24 h)', color: '#5a6680', font: { size: 12, weight: 'bold' } },
-              border: { display: true, color: '#9aa5b8' },
-              grid: {
-                // grid line only at labelled hours
-                color: (ctx) => {
-                  const label = ctx.tick && ctx.tick.label;
-                  return label ? '#eef1f6' : 'transparent';
-                }
-              },
-              ticks: {
-                color: '#5a6680',
-                font: { size: 11 },
-                maxRotation: 0,
-                autoSkip: false,
-                callback: function (value) {
-                  const label = this.getLabelForValue(value);      // e.g. "15:00"
-                  const hour = parseInt(label, 10);
-                  return label.endsWith(':00') && hour % 3 === 0 ? label : '';
-                }
-              }
-            },
-            // Y axis: reading + unit
-            y: {
-              title: { display: true, text: unit, color: '#5a6680', font: { size: 12, weight: 'bold' } },
-              border: { display: true, color: '#9aa5b8' },
-              grace: '10%',
-              grid: { color: '#e3e7ef' },
-              ticks: { color: '#5a6680', font: { size: 11 }, maxTicksLimit: 6, padding: 6 }
-            }
-          }
-        }
+    byId('gauges').innerHTML = Object.entries(SENSORS).map(([name, s]) => {
+      const at = (limit, other) => (limit === null ? other : toScale(name, limit));
+      return `
+      <div class="card" id="${name}-card">
+        <h3>${s.label}</h3>
+        <div class="gauge" id="${name}-gauge" style="--lo-danger:${at(s.alarm[0], 0)};--lo-warn:${at(s.warn[0], 0)};--hi-warn:${at(s.warn[1], 10)};--hi-danger:${at(s.alarm[1], 10)}">
+          <div class="ring"></div>
+          <div class="needle"></div>
+          <div class="center"><span id="${name}-text">–</span><span class="unit">${s.unit}</span></div>
+          <span class="min">${s.min}</span>
+          <span class="max">${s.max}</span>
+        </div>
+        <span id="${name}-zone"></span>
+      </div>`;
+    }).join('');
+
+    byId('motors').innerHTML = MOTORS.map((name, i) => `
+      <div class="card">
+        <h3>${i + 1} · ${name}</h3>
+        <dl class="pairs">
+          <div><dt>${name === 'Gripper' ? 'Grip' : 'Angle'}</dt><dd>–</dd></div>
+          <div><dt>Current</dt><dd>–</dd></div>
+        </dl>
+      </div>`).join('');
+
+    // ---------- Draw ----------
+    function drawSummary() {
+      const { text, style, alarms, warnings } = systemState();
+      const online = Object.values(live.nodes).filter((state) => state === 'online').length;
+      const first = allAlarms().find((entry) => entry.condition === 'active' && entry.level === style);
+      const reason = {
+        'Connecting': 'Connecting to the server.',
+        'No connection': 'The page can\'t reach the server. It keeps trying.',
+        'No data': 'The server works, but no sensor is sending.',
+        'Normal': 'All readings are inside their limits.'
+      }[text] ?? (first ? alarmTitle(first) + '.' : '');
+
+      byId('summary').className = 'box summary ' + style;
+      setHtml('summary-state', label(style, text));
+      setHtml('summary-reason', reason);
+      setHtml('summary-counts', live.connected
+        ? `<span>Alarms <b>${alarms}</b></span><span>Warnings <b>${warnings}</b></span><span>Devices online <b>${online} of 3</b></span>` : '');
+    }
+
+    function drawDevices() {
+      const pulse = (node) =>
+        `<span class="pulse ${!live.pulses[node] ? '' : isLate(node) ? 'late' : 'alive'}">${pulseText(node)}</span>`;
+      const card = (name, style, text, pairs) => `
+        <div class="card box"><div class="box-head"><h2>${name}</h2>${label(style, text)}</div>
+          <dl class="pairs">${pairs.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div>`;
+      const node = (key, link, job) =>
+        card(NODES[key], STATE_STYLE[live.nodes[key]], capital(live.nodes[key]), [['Last pulse', pulse(key)], ['Link', link], ['Job', job]]);
+
+      setHtml('devices',
+        node('gateway', 'Wi-Fi', 'Sends all data') +
+        node('sensor', 'CAN bus', 'Reads the board sensors') +
+        node('motors', 'CAN bus', 'Moves the arm') +
+        card('Server', live.connected ? 'ok' : 'none', live.connected ? 'Online' : 'Unknown', [
+          ['Last reading', live.lastReading ? ageText(Date.now() - live.lastReading) : 'None yet'],
+          ['Link', 'Internet'], ['Job', 'Stores and shows data']]));
+    }
+
+    function drawGauges() {
+      for (const name in SENSORS) {
+        const value = current(name), zone = zoneOf(name);
+        const gauge = byId(name + '-gauge');
+        gauge.style.setProperty('--value', value === null ? 0 : toScale(name, value));
+        gauge.classList.toggle('empty', value === null);
+        byId(name + '-text').textContent = value === null ? '–' : fixed(name, value);
+        byId(name + '-card').className = 'card is-' + zone;
+        setHtml(name + '-zone', label(zone, ZONE_TEXT[zone]));
+      }
+    }
+
+    function drawArm() {
+      const motor = motorState();
+      const style = { running: 'ok', stopped: 'none', fault: 'alarm' }[motor] ?? 'none';
+      setHtml('arm-state', label(style, motor ? capital(motor) : 'No data'));
+      byId('arm-picture').setAttribute('class', 'arm-picture ' + (motor ?? 'none'));
+    }
+
+    function drawSensors() {
+      const rows = Object.entries(SENSORS).map(([name, s]) => {
+        const value = current(name), zone = zoneOf(name);
+        return `<tr><td>${s.label} <span class="note">${s.part}</span></td>
+          <td class="number">${value === null ? '–' : withUnit(name, value)}</td>
+          <td>${label(zone, ZONE_TEXT[zone])}</td><td class="hide-phone">${limitText(name, 'warn')}</td></tr>`;
       });
-    }
-
-    // ---------- Min / Avg / Max text ----------
-    function updateStats(name) {
-      const data = charts[name].data.datasets[0].data.filter((v) => v !== null);
-      const stats = document.getElementById(name + '-stats');
-      if (data.length === 0) {
-        stats.textContent = 'No data in the last 24 hours';
-        return;
+      // These two are on the arm, which is not linked yet
+      for (const [name, part] of [['Arm temperature', 'DS18B20'], ['Arm rotation', 'MPU6050']]) {
+        rows.push(`<tr><td>${name} <span class="note">${part}</span></td><td>–</td>
+          <td>${label('none', 'Not linked')}</td><td class="hide-phone">–</td></tr>`);
       }
-      const avg = data.reduce((sum, v) => sum + v, 0) / data.length;
-      stats.textContent = 'Min ' + round(name, Math.min(...data)) + ' · Avg ' + round(name, avg) +
-        ' · Max ' + round(name, Math.max(...data)) + ' ' + SENSORS[name].unit;
+      setHtml('sensor-rows', rows.join(''));
     }
 
-    // ---------- Chart data ----------
-
-    // Fill the charts from the server's 15-minute averages (missing times stay empty)
-    function showHistory(rows) {
-      const byTime = new Map(rows.map((row) => [row.t, row]));
-      newest = bucketStart(Date.now());
-      for (const name in SENSORS) {
-        const labels = [], data = [];
-        for (let i = MAX_POINTS - 1; i >= 0; i--) {
-          const t = newest - i * BUCKET_MS;
-          const point = byTime.get(t)?.[name];
-          labels.push(timeLabel(t));
-          data.push(point ? round(name, point[0]) : null);
-        }
-        const now = byTime.get(newest)?.[name] || [0, 0];
-        sums[name] = now[0] * now[1];
-        counts[name] = now[1];
-        charts[name].data.labels = labels;
-        charts[name].data.datasets[0].data = data;
-        charts[name].update();
-        updateStats(name);
-      }
+    function drawAlarms() {
+      const active = allAlarms().filter((entry) => entry.condition === 'active');
+      setHtml('active-alarms', active.map((entry) => `
+        <div class="alarm-line ${entry.level}">
+          <div><b>${alarmTitle(entry)}</b>
+            <span>${entry.limit === null ? '' : withUnit(entry.key, entry.value) + ', limit ' + entry.limit + ' ' + SENSORS[entry.key].unit + ' · '}since ${timeText(entry.start)}</span></div>
+          <span>${capital(entry.level)}</span>
+        </div>`).join('') ||
+        `<p class="note">${live.connected ? 'No active alarms.' : 'Unknown until the server answers.'}</p>`);
     }
 
-    // Move the charts forward to a new 15 minutes
-    function moveTo(bucket) {
-      if (newest >= bucket) return;
-      while (newest < bucket) {
-        newest += BUCKET_MS;
-        for (const name in SENSORS) {
-          const { labels, datasets } = charts[name].data;
-          labels.push(timeLabel(newest));
-          datasets[0].data.push(null);
-          labels.shift();
-          datasets[0].data.shift();
-          sums[name] = 0;
-          counts[name] = 0;
-        }
-      }
-      for (const name in SENSORS) {
-        charts[name].update();
-        updateStats(name);
-      }
-    }
-
-    // Add a live reading to the newest point's average
-    function addToChart(name, reading) {
-      sums[name] += reading;
-      counts[name] += 1;
-      const data = charts[name].data.datasets[0].data;
-      data[data.length - 1] = round(name, sums[name] / counts[name]);
-      charts[name].update();
-      updateStats(name);
-    }
-
-    // ---------- Gauges ----------
-
-    // Real reading → 0–10 scale
-    function toScale(name, reading) {
-      const s = SENSORS[name];
-      return (reading - s.min) / (s.max - s.min) * 10;
-    }
-
-    // Set the gauge's color zones from the sensor limits
-    function applyZones(name) {
-      const z = SENSORS[name].zones;
-      const gauge = document.getElementById(name + '-gauge');
-      gauge.style.setProperty('--lo-danger', toScale(name, z.dangerLow));
-      gauge.style.setProperty('--lo-warn',   toScale(name, z.warnLow));
-      gauge.style.setProperty('--hi-warn',   toScale(name, z.warnHigh));
-      gauge.style.setProperty('--hi-danger', toScale(name, z.dangerHigh));
-    }
-
-    // Reading → SAFE / WARNING / DANGER
-    function zoneOf(name, reading) {
-      const z = SENSORS[name].zones;
-      if (reading < z.dangerLow || reading > z.dangerHigh) return 'DANGER';
-      if (reading < z.warnLow   || reading > z.warnHigh)   return 'WARNING';
-      return 'SAFE';
-    }
-
-    const ZONE_STYLE = { SAFE: 'ok', WARNING: 'warning', DANGER: 'danger', 'NO DATA': 'offline' };
-
-    // Show a reading on the gauge (null = no data)
-    function setGauge(name, reading) {
-      const text = reading === null ? '–' : reading;
-      const gauge = document.getElementById(name + '-gauge');
-      gauge.style.setProperty('--value', reading === null ? 0 : toScale(name, reading));
-      gauge.querySelector('.center').textContent = text;
-      document.getElementById(name + '-text').textContent = text;
-      document.getElementById(name + '-latest').textContent = text;
-
-      const zone = reading === null ? 'NO DATA' : zoneOf(name, reading);
-      const label = document.getElementById(name + '-zone');
-      label.textContent = zone;
-      label.className = 'status ' + ZONE_STYLE[zone];
-    }
-
-    // Motor card
-    const MOTOR_STYLE = { running: 'ok', stopped: 'warning', fault: 'danger', 'no data': 'offline' };
-    function setMotor(state) {
-      const label = document.getElementById('motor-state');
-      label.textContent = state[0].toUpperCase() + state.slice(1);
-      label.className = 'status ' + MOTOR_STYLE[state];
-    }
-
-    // ---------- Live data ----------
-
-    // A new reading arrived
-    live.onReading = ({ ts, values }) => {
-      moveTo(bucketStart(ts));
-      for (const name in values) {
-        lastSeen[name] = Date.now();
-        if (name === 'motor') { setMotor(values.motor); continue; }
-        setGauge(name, round(name, values[name]));
-        addToChart(name, values[name]);
-      }
-    };
-
-    // Connected: load the last 24 hours
-    live.onConnect = async () => {
-      try {
-        const response = await fetch('/api/history');
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        showHistory(await response.json());
-      } catch (err) {
-        console.error('Could not load history:', err);
-      }
-    };
-
-    // Every second: clear sensors that went quiet, keep the time axis moving
-    function checkOld() {
-      const isOld = (name) => Date.now() - (lastSeen[name] || 0) > OLD_MS;
-      for (const name in SENSORS) if (isOld(name)) setGauge(name, null);
-      if (isOld('motor')) setMotor('no data');
-      moveTo(bucketStart(Date.now()));
-    }
-
-    // ---------- Start ----------
-    for (const name in SENSORS) {
-      applyZones(name);
-      makeChart(name);
-    }
-    showHistory([]);
-    checkOld();
-    setInterval(checkOld, 1000);
+    document.addEventListener('live', () => {
+      drawSummary(); drawDevices(); drawGauges(); drawArm(); drawSensors(); drawAlarms();
+    });
   </script>
 
 </body>

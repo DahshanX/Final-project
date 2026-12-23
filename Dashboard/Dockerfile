@@ -7,7 +7,7 @@ FROM nginx:1.27-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Website files
-COPY index.html arm.html camera.html style.css live.js /usr/share/nginx/html/
+COPY *.html *.js style.css /usr/share/nginx/html/
 COPY images/ /usr/share/nginx/html/images/
 
 # Web port

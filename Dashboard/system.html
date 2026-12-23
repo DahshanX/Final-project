@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>System - ServoSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="system.html">
+
+  <!-- The title bar, status bar, menu and navigation come from shell.js -->
+  <main class="rows">
+
+    <!-- LINKS: is every connection alive? -->
+    <section class="box">
+      <div class="box-head"><h2>Connections</h2><p class="note">A pulse should arrive every second.</p></div>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>From</th><th>To</th><th>By</th><th>State</th><th>Last pulse</th></tr></thead>
+          <tbody id="link-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SENSOR LIMITS (from sensors.js) -->
+    <section class="box">
+      <div class="box-head"><h2>Sensor limits</h2><p class="note">Read only. Changing them here needs user accounts.</p></div>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Sensor</th><th class="hide-phone">Read by</th><th>Warning</th><th>Alarm</th></tr></thead>
+          <tbody id="limit-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="wide-left">
+
+      <!-- MOTOR PROTECTION: planned limits from docs/system-design.md -->
+      <section class="box">
+        <div class="box-head"><h2>Motor protection</h2><span class="status none">Not linked</span></div>
+        <div class="table-box">
+          <table>
+            <thead><tr><th>Motor</th><th class="hide-phone">Type</th><th>Warning</th><th>Stops the arm</th></tr></thead>
+            <tbody id="motor-rows"></tbody>
+          </table>
+        </div>
+        <p class="note">Planned: the motors node stops the arm by itself when a motor stays above 2.2 A for half a second.</p>
+      </section>
+
+      <div class="stack">
+        <!-- ACCESS -->
+        <section class="box">
+          <div class="box-head"><h2>Access</h2></div>
+          <dl class="pairs">
+            <div><dt>You are</dt><dd>Viewer</dd></div>
+            <div><dt>See data</dt><dd>Yes</dd></div>
+            <div><dt>Control the arm</dt><dd>Not yet</dd></div>
+            <div><dt>Change limits</dt><dd>Not yet</dd></div>
+            <div><dt>Accounts</dt><dd>Not set up</dd></div>
+          </dl>
+        </section>
+
+        <!-- STORAGE -->
+        <section class="box">
+          <div class="box-head"><h2>Storage</h2></div>
+          <dl class="pairs">
+            <div><dt>Readings</dt><dd>Server database</dd></div>
+            <div><dt>Alarm list</dt><dd>This browser</dd></div>
+            <div><dt>Light or dark</dt><dd>This browser</dd></div>
+          </dl>
+        </section>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Shared scripts: sensor limits, page frame, live data -->
+  <script src="sensors.js"></script>
+  <script src="shell.js"></script>
+  <script src="live.js"></script>
+
+  <!-- Page script -->
+  <script>
+    const MOTORS = ['Base', 'Shoulder', 'Elbow', 'Wrist pitch', 'Wrist roll', 'Gripper'];
+    const STATE_STYLE = { online: 'ok', warning: 'warning', offline: 'alarm', unknown: 'none' };
+
+    byId('limit-rows').innerHTML = Object.keys(SENSORS).map((name) => `<tr>
+      <td>${SENSORS[name].label} <span class="note">${SENSORS[name].part}</span></td><td class="hide-phone">${SENSORS[name].node}</td>
+      <td>${limitText(name, 'warn')}</td><td>${limitText(name, 'alarm')}</td></tr>`).join('');
+
+    byId('motor-rows').innerHTML = MOTORS.map((name, i) => `<tr>
+      <td>${i + 1} · ${name}</td><td class="hide-phone">MG996R, 6 V</td><td>above 1.5 A</td><td>above 2.2 A</td></tr>`).join('');
+
+    document.addEventListener('live', () => {
+      const row = (from, to, by, state, style, pulse) => `<tr><td>${from}</td><td>${to}</td><td>${by}</td>
+        <td><span class="status ${style}">${state}</span></td><td class="number">${pulse}</td></tr>`;
+      const node = (key, to, by) =>
+        row(NODES[key], to, by, capital(live.nodes[key]), STATE_STYLE[live.nodes[key]], pulseText(key));
+      setHtml('link-rows',
+        row('This page', 'Server', 'Internet', live.connected ? 'Online' : live.tried ? 'No connection' : 'Connecting', live.connected ? 'ok' : 'none', '–') +
+        node('gateway', 'Server', 'Wi-Fi, MQTT') +
+        node('sensor', 'Gateway', 'CAN bus') +
+        node('motors', 'Gateway', 'CAN bus') +
+        row('Camera', 'Server', 'Wi-Fi, HTTPS', 'Not connected', 'none', '–') +
+        row('Joystick remote', 'Motors node', 'nRF24 radio', 'Not reported', 'none', '–'));
+    });
+  </script>
+
+</body>
+</html>

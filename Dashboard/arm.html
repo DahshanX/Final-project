@@ -1,103 +1,123 @@
 <!DOCTYPE html>
-<!-- PAGE 2 of 3: Robotic arm and macros -->
 <html lang="en">
-
 <head>
-  <!-- Character set (shows symbols like °) -->
   <meta charset="UTF-8">
-
-  <!-- Browser tab title -->
-  <title>Dashboard · Robotic arm &amp; macros</title>
-
-  <!-- Shared stylesheet -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arm &amp; camera - ServoSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
+<body data-page="arm.html">
 
-<body>
+  <!-- The title bar, status bar, menu and navigation come from shell.js -->
+  <main class="wide-left">
 
-  <!-- HEADER: title, device status, tabs -->
-  <header>
-    <h1>IoT Monitoring &amp; Robotic Arm</h1>
+    <!-- LEFT: camera, joints, gripper -->
+    <div class="stack">
 
-    <!-- Device status -->
-    <p class="device-status">
-      Gateway <span class="status offline" id="status-gateway">Unknown</span>
-      Server <span class="status offline" id="status-server">Unknown</span>
-      Sensor node <span class="status offline" id="status-sensor">Unknown</span>
-      Arm <span class="status offline" id="status-motors">Unknown</span>
-      <span class="last-update">Last update: <span id="last-update">–</span></span>
-    </p>
+      <!-- CAMERA: later put <img src="camera-link" alt="Live camera"> in camera-view -->
+      <section class="box">
+        <div class="box-head"><h2>Camera</h2><span class="status none">Not connected</span></div>
+        <div class="camera">
+          <div class="camera-bar"><span>ESP32-CAM</span><span>No picture</span></div>
+          <div class="camera-view">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3"/></svg>
+            <p>No camera connected yet</p>
+          </div>
+          <div class="camera-bar"><span>Arm: <span id="camera-arm">No data</span></span><span>Gripper: no data</span></div>
+        </div>
+      </section>
 
-    <!-- Tabs: "active" marks the current page -->
-    <div class="tabs">
-      <a href="index.html" class="tab">Sensor readings</a>
-      <a href="arm.html" class="tab active">Robotic arm &amp; macros</a>
-      <a href="camera.html" class="tab">Camera</a>
+      <!-- JOINTS: filled when the arm sends its angles -->
+      <section class="box">
+        <div class="box-head">
+          <h2>Joints</h2>
+          <p class="note">Total <b id="total-current">–</b> at <b id="servo-voltage">–</b></p>
+        </div>
+        <div class="cards three pairs-on-phone">
+          <div class="card"><h3>1 · Base</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
+          <div class="card"><h3>2 · Shoulder</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
+          <div class="card"><h3>3 · Elbow</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
+          <div class="card"><h3>4 · Wrist pitch</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
+          <div class="card"><h3>5 · Wrist roll</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
+          <div class="card"><h3>6 · Gripper</h3><p class="big">–</p><p class="note">– A</p></div>
+        </div>
+        <p class="note">Each motor should stay under 1.5 A. Above 2.2 A it may be blocked.</p>
+      </section>
+
+      <!-- ARM SENSORS -->
+      <section class="box">
+        <div class="box-head"><h2>Arm sensors</h2><span class="status none">Not linked</span></div>
+        <div class="cards four">
+          <div class="card"><h3>Temperature</h3><p class="big">– <span class="unit">°C</span></p></div>
+          <div class="card"><h3>Rotation X</h3><p class="big">– <span class="unit">°/s</span></p></div>
+          <div class="card"><h3>Rotation Y</h3><p class="big">– <span class="unit">°/s</span></p></div>
+          <div class="card"><h3>Rotation Z</h3><p class="big">– <span class="unit">°/s</span></p></div>
+        </div>
+      </section>
     </div>
-  </header>
 
-  <!-- MAIN: arm (left), macros (right) -->
-  <main>
-    <div class="two-columns">
+    <!-- RIGHT: controls, macros, who is in control -->
+    <div class="stack">
 
-      <!-- LEFT: joints, gyroscope, controls -->
-      <div class="column left box">
-        <h2>Robotic arm</h2>
-        <p class="note">Sample values: the arm is not connected yet, so STOP and the other buttons do nothing.</p>
+      <!-- CONTROLS: remove "disabled" when the arm is linked -->
+      <section class="box">
+        <div class="box-head"><h2>Controls</h2><span class="status none">Not linked</span></div>
+        <div class="buttons">
+          <button class="button" disabled>Home</button>
+          <button class="button" disabled>Open gripper</button>
+          <button class="button" disabled>Close gripper</button>
+        </div>
+        <p class="note">The site can't move or stop the arm yet. Use the remote, and the power switch to stop it.</p>
+      </section>
 
-        <!-- Joints: angle · current · status -->
-        <ul>
-          <li>Joint 1 (base): 45° · 0.76 A <span class="status ok">OK</span></li>
-          <li>Joint 2 (shoulder): 72° · 1.72 A <span class="status warning">High current</span></li>
-          <li>Joint 3 (elbow): 110° · 1.04 A <span class="status ok">OK</span></li>
-          <li>Joint 4 (wrist pitch): 15° · 0.48 A <span class="status ok">OK</span></li>
-          <li>Joint 5 (wrist roll): 90° · 0.35 A <span class="status ok">OK</span></li>
-          <li>Gripper: Closed · 0.20 A <span class="status ok">OK</span></li>
-        </ul>
+      <!-- LAST COMMAND: sent -> answered -->
+      <section class="box">
+        <div class="box-head"><h2>Last command</h2></div>
+        <dl class="pairs">
+          <div><dt>Command</dt><dd>None</dd></div>
+          <div><dt>Answer from the arm</dt><dd>–</dd></div>
+          <div><dt>Result</dt><dd>–</dd></div>
+        </dl>
+      </section>
 
-        <!-- Arm temperature (DS18B20) -->
-        <h3 class="spaced-title">Arm temperature</h3>
-        <p>31.5 °C</p>
+      <!-- MACROS -->
+      <section class="box">
+        <div class="box-head"><h2>Macros</h2><span class="status none">Not linked</span></div>
+        <p>No macros saved yet.</p>
+        <p class="note">A macro is a recorded movement that the arm can repeat.</p>
+        <p class="note"><button class="button" disabled>Record macro</button></p>
+      </section>
 
-        <!-- Gyroscope readings (MPU6050) -->
-        <h3 class="spaced-title">Gyroscope (°/s)</h3>
-        <p>X: 1.4 &nbsp; Y: -0.6 &nbsp; Z: 12.8</p>
-
-        <!-- Control buttons (not linked yet) -->
-        <a href="#" class="button">Home</a>
-        <a href="#" class="button">Open gripper</a>
-        <a href="#" class="button">Close gripper</a>
-
-        <!-- Emergency stop -->
-        <a href="#" class="stop-button">STOP</a>
-      </div>
-
-      <!-- RIGHT: saved macros -->
-      <div class="column box">
-        <h2>Macros</h2>
-        <p class="note">A macro is a movement we recorded from the arm's gyro readings. Replay runs it again.</p>
-
-        <!-- Macro list with replay buttons -->
-        <ul>
-          <li>Pick and place (12 steps) <a href="#" class="button small-button">Replay</a></li>
-          <li>Wave (6 steps) <a href="#" class="button small-button">Replay</a></li>
-          <li>Stack blocks (20 steps) <a href="#" class="button small-button">Replay</a></li>
-        </ul>
-
-        <!-- Record a new macro -->
-        <a href="#" class="button">Record new macro</a>
-      </div>
-
+      <!-- WHO CONTROLS THE ARM -->
+      <section class="box">
+        <div class="box-head"><h2>Who controls the arm</h2></div>
+        <ol class="steps">
+          <li>STOP always wins.</li>
+          <li>Then the joystick remote.</li>
+          <li>Then this site and its macros.</li>
+        </ol>
+      </section>
     </div>
+
   </main>
 
-  <!-- FOOTER -->
-  <footer>
-    <p>Sample data for now. Built with plain HTML and CSS.</p>
-  </footer>
-
-  <!-- Live connection -->
+  <!-- Shared scripts: sensor limits, page frame, live data -->
+  <script src="sensors.js"></script>
+  <script src="shell.js"></script>
   <script src="live.js"></script>
+
+  <!-- Page script: the values we already get -->
+  <script>
+    document.addEventListener('live', () => {
+      const volt = current('volt'), curr = current('curr'), motor = motorState();
+      byId('servo-voltage').textContent = volt === null ? '–' : withUnit('volt', volt);
+      byId('total-current').textContent = curr === null ? '–' : withUnit('curr', curr);
+      byId('camera-arm').textContent = motor ? capital(motor) : 'No data';
+    });
+  </script>
 
 </body>
 </html>
