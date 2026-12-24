@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-page="history.html" data-history>
 
@@ -60,18 +60,50 @@
       </div>
     </div>
 
+    <!-- EXPORT: a file for Excel -->
+    <section class="box" data-only="data.export" hidden>
+      <div class="box-head"><h2>Export data</h2><p class="note">A CSV file, opens in Excel.</p></div>
+      <form class="buttons" id="export">
+        <label class="pick-field">What<select class="pick" name="what">
+          <option value="readings">Sensor readings</option><option value="alerts">Alert log</option><option value="tickets">Repair tickets</option>
+          <option value="uptime">Uptime</option><option value="activity" id="export-activity">Activity log</option></select></label>
+        <label class="pick-field" id="export-step">Detail<select class="pick" name="step">
+          <option value="quarter">Average per 15 minutes</option><option value="minute">Average per minute</option>
+          <option value="hour">Average per hour</option><option value="all">Every reading (max. 31 days)</option></select></label>
+        <label class="pick-field">From<input class="pick" type="date" name="from" required></label>
+        <label class="pick-field">To<input class="pick" type="date" name="to" required></label>
+        <button class="button" style="align-self: end">Download</button>
+      </form>
+    </section>
+
   </main>
 
   <!-- Chart.js library (needs internet) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
-  <!-- Shared scripts: sensor limits, page frame, live data -->
-  <script src="sensors.js"></script>
-  <script src="shell.js"></script>
-  <script src="live.js"></script>
+  <!-- Shared scripts: names and limits, page frame, live data -->
+  <script src="sensors.js?v=4"></script>
+  <script src="shell.js?v=4"></script>
+  <script src="live.js?v=4"></script>
 
   <!-- Page script -->
   <script>
+    // ---------- Export ----------
+    const exportForm = byId('export');
+    exportForm.from.value = dayText(6);
+    exportForm.to.value = dayText();
+    exportForm.what.onchange = () => { byId('export-step').hidden = exportForm.what.value !== 'readings'; };
+    document.addEventListener('settings', () => { byId('export-activity').hidden = byId('export-activity').disabled = !can('log.view'); });
+    exportForm.onsubmit = (event) => {
+      event.preventDefault();
+      const { what, step, from, to } = Object.fromEntries(new FormData(exportForm));
+      const days = (Date.parse(to) - Date.parse(from)) / 86400_000;
+      if (days < 0) return notify('warning', 'The first date must come before the last date.');
+      if (days > (what === 'readings' && step === 'all' ? 30 : 365)) return notify('warning', 'This period is too long for one file.');
+      location.href = `/api/export/${what}?` + new URLSearchParams({ step: step ?? '', from, to, tz: TIME_ZONE });
+      notify('ok', 'The download starts in a moment.');
+    };
+
     const HOURS = [3, 6, 12, 24];
     let chosen = 'temp';
     let hours = 24;
@@ -80,8 +112,11 @@
     const shortTime = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
     // ---------- Buttons ----------
-    byId('sensor-buttons').innerHTML = Object.entries(SENSORS).map(([name, s]) =>
-      `<button class="pick" data-sensor="${name}">${s.label}</button>`).join('');
+    document.addEventListener('settings', () => {
+      setHtml('sensor-buttons', Object.entries(SENSORS).map(([name, s]) =>
+      `<button class="pick" data-sensor="${name}">${sensorName(name)}</button>`).join(''));
+      draw();
+    });
     byId('hour-buttons').innerHTML = HOURS.map((h) =>
       `<button class="pick" data-hours="${h}">${h} h</button>`).join('');
 
@@ -231,7 +266,7 @@
       const card = (title, value, info) => `<div class="card box"><h3>${title}</h3>
         <p class="big">${value === null ? '–' : fixed(chosen, value)} <span class="unit">${s.unit}</span></p><p class="note">${info}</p></div>`;
       setHtml('cards',
-        card(s.label + ' now', now, now === null ? 'No live data' : 'Live') +
+        card(sensorName(chosen) + ' now', now, now === null ? 'No live data' : 'Live') +
         card('Highest', found?.high.value ?? null, found ? 'at ' + shortTime(found.high.t) : 'No data') +
         card('Lowest', found?.low.value ?? null, found ? 'at ' + shortTime(found.low.t) : 'No data') +
         card('Average', found?.average ?? null, found ? `Data for ${found.coverage} % of the time` : 'No data'));
@@ -251,18 +286,18 @@
         const found = stats(name);
         const cell = (value) => `<td class="number">${found ? withUnit(name, value) : '–'}</td>`;
         return `<tr class="${name === chosen ? 'chosen' : ''}">
-          <td><button class="name-button" data-sensor="${name}">${SENSORS[name].label}</button></td>
+          <td><button class="name-button" data-sensor="${name}">${sensorName(name)}</button></td>
           ${cell(found?.low.value)}${cell(found?.average)}${cell(found?.high.value)}
           <td class="hide-phone">${found ? found.coverage : 0} %</td><td class="hide-phone">${sparkline(name)}</td></tr>`;
       }).join(''));
 
       setHtml('limits', `<div><dt>Warning</dt><dd>${limitText(chosen, 'warn')}</dd></div>
         <div><dt>Alarm</dt><dd>${limitText(chosen, 'alarm')}</dd></div>
-        <div><dt>Sensor</dt><dd>${s.part}, ${s.node}</dd></div>`);
+        <div><dt>Sensor</dt><dd>${s.part}, ${nodeName(s.node)}</dd></div>`);
     }
 
     function drawEvents() {
-      const day = allAlarms().filter((entry) => (entry.end ?? Date.now()) > Date.now() - 24 * 3600_000).slice(0, 8);
+      const day = live.alarms.filter((entry) => (entry.end ?? Date.now()) > Date.now() - 24 * 3600_000).slice(0, 8);
       setHtml('events', day.map((entry) =>
         `<li><span>${shortTime(entry.start)} · ${alarmTitle(entry)}</span>
          <b>${entry.limit === null ? capital(entry.level) : withUnit(entry.key, entry.value)}</b></li>`).join('') ||
@@ -277,7 +312,6 @@
       if (drawnHistory !== live.history) { drawnHistory = live.history; draw(); }
     });
     document.addEventListener('theme', draw);
-    draw();
 
     // ---------- Save the table as a file ----------
     addOption('save', 'Save as CSV', () => {

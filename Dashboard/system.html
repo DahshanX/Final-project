@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-page="system.html">
 
@@ -25,87 +25,231 @@
       </div>
     </section>
 
-    <!-- SENSOR LIMITS (from sensors.js) -->
+    <!-- UPTIME -->
     <section class="box">
-      <div class="box-head"><h2>Sensor limits</h2><p class="note">Read only. Changing them here needs user accounts.</p></div>
+      <div class="box-head"><h2>Uptime</h2><p class="note" id="uptime-since"></p></div>
       <div class="table-box">
         <table>
-          <thead><tr><th>Sensor</th><th class="hide-phone">Read by</th><th>Warning</th><th>Alarm</th></tr></thead>
+          <thead><tr><th>Part</th><th>Now</th><th>24 hours</th><th>7 days</th><th>30 days</th></tr></thead>
+          <tbody id="uptime-rows"></tbody>
+        </table>
+      </div>
+      <p class="note">How much of the time each part was online. The nodes are only counted while the server is running.</p>
+    </section>
+
+    <!-- LIMITS: "Edit" shows when the account may change them -->
+    <section class="box">
+      <div class="box-head"><h2>Limits</h2>
+        <button class="pick" id="reset-limits" data-only="limits.edit" hidden>Reset to defaults</button></div>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Sensor</th><th class="hide-phone">Read by</th><th>Warning</th><th>Alarm</th><th class="hide-phone">Gauge</th><th></th></tr></thead>
           <tbody id="limit-rows"></tbody>
+        </table>
+      </div>
+      <p class="note">The limits of a single motor are saved for later: the arm uses them once the motors node is linked.</p>
+    </section>
+
+    <!-- NAMES AND HELP TEXTS -->
+    <section class="box" data-only="names.edit" hidden>
+      <div class="box-head"><h2>Names and help texts</h2>
+        <button class="pick" id="reset-texts">Reset to defaults</button></div>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Name</th><th class="hide-phone">What to do in an alarm</th><th></th></tr></thead>
+          <tbody id="text-rows"></tbody>
         </table>
       </div>
     </section>
 
     <div class="wide-left">
-
-      <!-- MOTOR PROTECTION: planned limits from docs/system-design.md -->
-      <section class="box">
-        <div class="box-head"><h2>Motor protection</h2><span class="status none">Not linked</span></div>
-        <div class="table-box">
-          <table>
-            <thead><tr><th>Motor</th><th class="hide-phone">Type</th><th>Warning</th><th>Stops the arm</th></tr></thead>
-            <tbody id="motor-rows"></tbody>
-          </table>
-        </div>
-        <p class="note">Planned: the motors node stops the arm by itself when a motor stays above 2.2 A for half a second.</p>
-      </section>
-
       <div class="stack">
-        <!-- ACCESS -->
+        <!-- NOTES -->
         <section class="box">
-          <div class="box-head"><h2>Access</h2></div>
-          <dl class="pairs">
-            <div><dt>You are</dt><dd>Viewer</dd></div>
-            <div><dt>See data</dt><dd>Yes</dd></div>
-            <div><dt>Control the arm</dt><dd>Not yet</dd></div>
-            <div><dt>Change limits</dt><dd>Not yet</dd></div>
-            <div><dt>Accounts</dt><dd>Not set up</dd></div>
-          </dl>
+          <div class="box-head"><h2>Repair notes</h2>
+            <button class="button" id="add-note" data-only="notes.write" hidden>Add note</button></div>
+          <ul class="events" id="notes"></ul>
         </section>
 
-        <!-- STORAGE -->
+        <!-- ACTIVITY LOG -->
+        <section class="box" data-only="log.view" hidden>
+          <div class="box-head"><h2>Activity log</h2><p class="note">Last 100 actions</p></div>
+          <div class="table-box log-box" tabindex="0" aria-label="Activity log">
+            <table>
+              <thead><tr><th>Time</th><th>Who</th><th>What</th></tr></thead>
+              <tbody id="log-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <!-- YOUR ACCESS -->
         <section class="box">
-          <div class="box-head"><h2>Storage</h2></div>
-          <dl class="pairs">
-            <div><dt>Readings</dt><dd>Server database</dd></div>
-            <div><dt>Alarm list</dt><dd>This browser</dd></div>
-            <div><dt>Light or dark</dt><dd>This browser</dd></div>
-          </dl>
+          <div class="box-head"><h2>Your access</h2><span class="status none" id="my-type"></span></div>
+          <ul class="ticks" id="my-access"></ul>
+        </section>
+
+        <!-- SERVER DETAILS -->
+        <section class="box" data-only="details.view" hidden>
+          <div class="box-head"><h2>Server details</h2></div>
+          <dl class="pairs" id="details"></dl>
         </section>
       </div>
     </div>
 
   </main>
 
-  <!-- Shared scripts: sensor limits, page frame, live data -->
-  <script src="sensors.js"></script>
-  <script src="shell.js"></script>
-  <script src="live.js"></script>
+  <!-- Shared scripts: names and limits, page frame, live data -->
+  <script src="sensors.js?v=4"></script>
+  <script src="shell.js?v=4"></script>
+  <script src="live.js?v=4"></script>
 
   <!-- Page script -->
   <script>
-    const MOTORS = ['Base', 'Shoulder', 'Elbow', 'Wrist pitch', 'Wrist roll', 'Gripper'];
     const STATE_STYLE = { online: 'ok', warning: 'warning', offline: 'alarm', unknown: 'none' };
+    const editButton = (what, name) => `<button class="pick" data-edit="${what}" aria-label="Edit ${name}">Edit</button>`;
+    const mayEditLimits = (name) => can('limits.edit') || (can('limits.air') && (name === 'gas' || name === 'air'));
 
-    byId('limit-rows').innerHTML = Object.keys(SENSORS).map((name) => `<tr>
-      <td>${SENSORS[name].label} <span class="note">${SENSORS[name].part}</span></td><td class="hide-phone">${SENSORS[name].node}</td>
-      <td>${limitText(name, 'warn')}</td><td>${limitText(name, 'alarm')}</td></tr>`).join('');
+    // ---------- Limits and texts ----------
+    document.addEventListener('settings', () => {
+      const range = (name, kind) => limitText(name, kind);
+      setHtml('limit-rows', Object.entries(SENSORS).map(([name, s]) => `<tr>
+        <td>${sensorName(name)} <span class="note">${s.part}</span></td><td class="hide-phone">${nodeName(s.node)}</td>
+        <td>${range(name, 'warn')}</td><td>${range(name, 'alarm')}</td><td class="hide-phone">${s.min} to ${s.max} ${s.unit}</td>
+        <td>${mayEditLimits(name) ? editButton('limits-' + name, sensorName(name)) : ''}</td></tr>`).join('') + `<tr>
+        <td>Each motor <span class="note">INA219</span></td><td class="hide-phone">${nodeName('motors')}</td>
+        <td>above ${MOTOR.warn} A</td><td>above ${MOTOR.alarm} A</td><td class="hide-phone">–</td>
+        <td>${can('limits.edit') ? editButton('motor', 'motor limits') : ''}</td></tr>`);
 
-    byId('motor-rows').innerHTML = MOTORS.map((name, i) => `<tr>
-      <td>${i + 1} · ${name}</td><td class="hide-phone">MG996R, 6 V</td><td>above 1.5 A</td><td>above 2.2 A</td></tr>`).join('');
+      const row = (what, name, help) => `<tr><td>${name}</td><td class="hide-phone">${help}</td><td>${editButton(what, name)}</td></tr>`;
+      setHtml('text-rows',
+        Object.entries(SENSORS).map(([name, s]) => row('sensors-' + name, sensorName(name), esc(s.high))).join('') +
+        Object.entries(NODES).map(([key, node]) => row('nodes-' + key, nodeName(key), esc(node.help))).join('') +
+        row('motortext', 'Motor fault', esc(MOTOR.help)) +
+        row('joints', 'Arm joints', Object.values(JOINTS).map(esc).join(', ')));
+    });
 
+    // ---------- Edit windows ----------
+    const put = (path) => async (values) => { await api('PUT', '/settings/' + path, values); notify('ok', 'Saved for everyone.'); };
+
+    const EDIT = {
+      limits(name) {
+        const s = SENSORS[name], unit = ` (${s.unit})`;
+        const field = (key, label, value, hint) => ({ name: key, label: label + unit, type: 'number', value, hint, half: true });
+        openForm({
+          title: `Limits: ${sensorName(name)}`,
+          fields: [
+            field('warnLow', 'Warning below', s.warn[0], 'Empty = no low limit'), field('warnHigh', 'Warning above', s.warn[1]),
+            field('alarmLow', 'Alarm below', s.alarm[0], 'Empty = no low limit'), field('alarmHigh', 'Alarm above', s.alarm[1]),
+            field('min', 'Gauge starts at', s.min), field('max', 'Gauge ends at', s.max)
+          ],
+          save: (v) => put('limits/' + name)({ warn: [v.warnLow, v.warnHigh], alarm: [v.alarmLow, v.alarmHigh], min: v.min, max: v.max })
+        });
+      },
+      motor() {
+        openForm({ title: 'Limits: each motor', save: put('motor'), fields: [
+          { name: 'warn', label: 'Warning above (A)', type: 'number', value: MOTOR.warn, half: true },
+          { name: 'alarm', label: 'Alarm above (A)', type: 'number', value: MOTOR.alarm, half: true }] });
+      },
+      sensors(name) {
+        const s = SENSORS[name];
+        openForm({ title: `Texts: ${sensorName(name)}`, save: put('texts/sensors/' + name), fields: [
+          { name: 'label', label: 'Name', value: s.label },
+          { name: 'high', label: 'What to do when it is too high', type: 'long', value: s.high },
+          { name: 'low', label: 'What to do when it is too low', type: 'long', value: s.low }] });
+      },
+      nodes(key) {
+        openForm({ title: `Texts: ${nodeName(key)}`, save: put('texts/nodes/' + key), fields: [
+          { name: 'label', label: 'Name', value: NODES[key].label },
+          { name: 'help', label: 'What to do when it has a problem', type: 'long', value: NODES[key].help }] });
+      },
+      motortext() {
+        openForm({ title: 'Texts: motor fault', save: put('texts/motor'), fields: [
+          { name: 'help', label: 'What to do', type: 'long', value: MOTOR.help }] });
+      },
+      joints() {
+        openForm({ title: 'Joint names', save: put('texts/joints'),
+          fields: Object.entries(JOINTS).map(([n, value]) => ({ name: n, label: 'Joint ' + n, value, half: true })) });
+      }
+    };
+    document.querySelector('main').addEventListener('click', (event) => {
+      const { edit, note } = event.target.closest('button')?.dataset ?? {};
+      if (edit) { const [what, name] = edit.split('-'); EDIT[what](name); }
+      if (note) {
+        openForm({ title: 'Delete this note?', button: 'Delete',
+          save: async () => { await api('DELETE', '/notes/' + note); loadExtras(); } });
+      }
+    });
+
+    const reset = (what, text) => () => openForm({ title: 'Reset to defaults?', text, button: 'Reset',
+      save: async () => { await api('POST', '/settings/reset/' + what); notify('ok', 'Defaults are back.'); } });
+    byId('reset-limits').onclick = reset('limits', 'All limits and gauges go back to their first values, for everyone.');
+    byId('reset-texts').onclick = reset('texts', 'All names and help texts go back to their first values, for everyone.');
+
+    // ---------- Notes, log and server details ----------
+    byId('add-note').onclick = () => openForm({ title: 'New repair note', button: 'Add note',
+      fields: [{ name: 'text', label: 'What did you do or see?', type: 'long' }],
+      save: async (values) => { await api('POST', '/notes', values); loadExtras(); } });
+
+    const when = (time) => dateText(time).slice(0, 5) + ' ' + timeText(time).slice(0, 5);
+    // {"sensor":"Gas","to":...} -> "sensor: Gas, to: ..."
+    const detailText = (detail) => Object.entries(detail ?? {}).map(([key, value]) =>
+      `${key}: ${typeof value === 'object' ? JSON.stringify(value).replace(/["{}]/g, '') : value}`).join(', ');
+
+    async function loadExtras() {
+      const notes = await api('GET', '/notes');
+      setHtml('notes', notes.map((note) => `<li><span>${esc(note.text)}<br><span class="note">${esc(note.username)}, ${when(note.ts)}</span></span>
+        ${can('notes.write') && (note.username === me.username || me.role === 'admin') ? `<button class="pick" data-note="${note.id}">Delete</button>` : ''}</li>`).join('') ||
+        '<li><span class="note">No notes yet.</span></li>');
+
+      if (can('log.view')) {
+        const rows = await api('GET', '/log');
+        setHtml('log-rows', rows.map((row) => `<tr><td class="number">${when(row.ts)}</td><td>${esc(row.username ?? '–')}</td>
+          <td>${esc(capital(row.action))} <span class="note">${esc(detailText(row.detail))}</span></td></tr>`).join(''));
+      }
+      if (can('details.view')) {
+        const d = await api('GET', '/details');
+        const pair = (name, value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
+        setHtml('details', pair('MQTT broker', d.broker ? 'Connected' : 'Not connected') + pair('Open pages', d.viewers) +
+          pair('Running for', ageText(d.uptime * 1000).replace(' ago', '')) + pair('Memory', d.memory + ' MB') +
+          pair('Stored readings', d.size) + pair('Newest reading', d.newest ? when(d.newest) : 'None'));
+      }
+    }
+    document.addEventListener('settings', () => {
+      byId('my-type').textContent = me.type;
+      setHtml('my-access', ['See all data', ...me.allowed].map((text) => `<li>${text}</li>`).join(''));
+      attempt(loadExtras);
+    });
+    setInterval(() => { if (live.connected) attempt(loadExtras); }, 15_000);
+
+    // ---------- Uptime ----------
+    async function loadUptime() {
+      const { first, parts } = await api('GET', '/uptime');
+      const percent = (value) => (value === undefined || value === null ? '–' : (Math.floor(value * 10) / 10) + ' %');
+      byId('uptime-since').textContent = 'Counting since ' + when(first);
+      setHtml('uptime-rows', Object.entries(parts).map(([name, p]) => `<tr><td>${name === 'server' ? 'Server' : nodeName(name)}</td>
+        <td><span class="status ${p.since?.up ? 'ok' : 'none'}">${p.since?.up ? 'Online' : 'Not online'}</span>
+          <span class="note">${p.since ? 'for ' + ageText(Date.now() - p.since.at).replace(' ago', '').replace('just now', '1 s') : ''}</span></td>
+        <td>${percent(p.day)}</td><td>${percent(p.week)}</td><td>${percent(p.month)}</td></tr>`).join(''));
+    }
+    document.addEventListener('settings', () => attempt(loadUptime));
+    setInterval(() => { if (live.connected) attempt(loadUptime); }, 60_000);
+
+    // ---------- Connections ----------
     document.addEventListener('live', () => {
+      if (!NODES.gateway) return;                // names not loaded yet
       const row = (from, to, by, state, style, pulse) => `<tr><td>${from}</td><td>${to}</td><td>${by}</td>
         <td><span class="status ${style}">${state}</span></td><td class="number">${pulse}</td></tr>`;
       const node = (key, to, by) =>
-        row(NODES[key], to, by, capital(live.nodes[key]), STATE_STYLE[live.nodes[key]], pulseText(key));
+        row(nodeName(key), to, by, capital(live.nodes[key]), STATE_STYLE[live.nodes[key]], pulseText(key));
       setHtml('link-rows',
         row('This page', 'Server', 'Internet', live.connected ? 'Online' : live.tried ? 'No connection' : 'Connecting', live.connected ? 'ok' : 'none', '–') +
         node('gateway', 'Server', 'Wi-Fi, MQTT') +
-        node('sensor', 'Gateway', 'CAN bus') +
-        node('motors', 'Gateway', 'CAN bus') +
+        node('sensor', nodeName('gateway'), 'CAN bus') +
+        node('motors', nodeName('gateway'), 'CAN bus') +
         row('Camera', 'Server', 'Wi-Fi, HTTPS', 'Not connected', 'none', '–') +
-        row('Joystick remote', 'Motors node', 'nRF24 radio', 'Not reported', 'none', '–'));
+        row('Joystick remote', nodeName('motors'), 'nRF24 radio', 'Not reported', 'none', '–'));
     });
   </script>
 

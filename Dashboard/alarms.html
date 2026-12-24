@@ -7,9 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
-<body data-page="alarms.html" data-history>
+<body data-page="alarms.html">
 
   <!-- The title bar, status bar, menu and navigation come from shell.js -->
   <main class="rows">
@@ -34,7 +34,7 @@
           </table>
         </div>
         <p class="note" id="alarm-count"></p>
-        <p class="note">This list is kept in this browser. It has the alarms from while a ServoSphere page was open here, and times in the last 24 hours when a 15-minute average was outside its limits.</p>
+        <p class="note">Shows the newest 200; older ones are in the alert log. Everyone sees the same list. The server checks for alarms every second, even when nobody is watching.</p>
       </section>
 
       <!-- DETAILS of the chosen alarm -->
@@ -43,10 +43,10 @@
 
   </main>
 
-  <!-- Shared scripts: sensor limits, page frame, live data -->
-  <script src="sensors.js"></script>
-  <script src="shell.js"></script>
-  <script src="live.js"></script>
+  <!-- Shared scripts: names and limits, page frame, live data -->
+  <script src="sensors.js?v=4"></script>
+  <script src="shell.js?v=4"></script>
+  <script src="live.js?v=4"></script>
 
   <!-- Page script -->
   <script>
@@ -54,7 +54,7 @@
       all: ['All', () => true],
       active: ['Active', (entry) => entry.condition === 'active'],
       cleared: ['Cleared', (entry) => entry.condition === 'cleared'],
-      new: ['Not seen', (entry) => !entry.acked],
+      new: ['Not seen', (entry) => !entry.ackedBy],
       alarm: ['Alarms', (entry) => entry.level === 'alarm'],
       warning: ['Warnings', (entry) => entry.level === 'warning']
     };
@@ -62,8 +62,15 @@
     let chosenId = null;
 
     // Part filter: sensors, motors and devices
-    const PARTS = { ...Object.fromEntries(Object.entries(SENSORS).map(([key, s]) => [key, s.label])), motor: 'Arm motors', ...NODES };
-    byId('part').innerHTML += Object.entries(PARTS).map(([key, text]) => `<option value="${key}">${text}</option>`).join('');
+    let PARTS = {};
+    document.addEventListener('settings', () => {
+      PARTS = { motor: 'Arm motors' };
+      for (const key in SENSORS) PARTS[key] = sensorName(key);
+      for (const key in NODES) PARTS[key] = nodeName(key);
+      const picked = byId('part').value;
+      setHtml('part', '<option value="">All parts</option>' + Object.entries(PARTS).map(([key, text]) => `<option value="${key}">${text}</option>`).join(''));
+      byId('part').value = picked;
+    });
 
     // Time, with the date when it was not today
     const when = (ms) => (dateText(ms) === dateText(Date.now()) ? '' : dateText(ms).slice(0, 5) + ' ') + timeText(ms);
@@ -73,13 +80,14 @@
 
     function draw() {
       const part = byId('part').value;
-      const all = allAlarms().filter((entry) => !part || entry.key === part);
+      const all = live.alarms.filter((entry) => !part || entry.key === part);
       const list = all.filter(FILTERS[filter][1]);
       const chosen = list.find((entry) => entry.id === chosenId) ?? list[0];
 
       setHtml('filters', Object.entries(FILTERS).map(([key, [text, test]]) =>
         `<button class="pick" data-filter="${key}" aria-pressed="${key === filter}">${text} (${all.filter(test).length})</button>`).join(''));
-      byId('ack-all').disabled = !list.some((entry) => !entry.acked);
+      byId('ack-all').hidden = !can('alarms.ack');
+      byId('ack-all').disabled = !list.some((entry) => !entry.ackedBy);
 
       setHtml('alarm-rows', list.map((entry) => `
         <tr class="${entry === chosen ? 'chosen' : ''} ${entry.condition === 'active' ? '' : 'quiet'}">
@@ -89,19 +97,19 @@
           <td class="number hide-phone">${limitOf(entry)}</td>
           <td>${levelLabel(entry)}</td>
           <td class="hide-phone">${capital(entry.condition)}</td>
-          <td>${entry.acked ? 'Yes' : `<button class="pick" data-ack="${entry.id}" aria-label="Acknowledge ${alarmTitle(entry)}">Ack</button>`}</td>
+          <td>${entry.ackedBy ? esc(entry.ackedBy) : !can('alarms.ack') ? 'No' : `<button class="pick" data-ack="${entry.id}" aria-label="Acknowledge ${alarmTitle(entry)}">Ack</button>`}</td>
         </tr>`).join('') || '<tr><td colspan="7">No alarms to show.</td></tr>');
-      byId('alarm-count').textContent = `Showing ${list.length} of ${allAlarms().length}.`;
+      byId('alarm-count').textContent = `Showing ${list.length} of ${live.alarms.length}.`;
 
       setHtml('detail', !chosen ? '<h2>Details</h2><p class="note">Pick an alarm to see what to do.</p>' : `
         <div class="box-head"><h2>Details</h2>${levelLabel(chosen)}</div>
         <p class="title">${alarmTitle(chosen)}</p>
         <dl class="pairs">
           <div><dt>Part</dt><dd>${PARTS[chosen.key]} (${alarmPart(chosen.key)})</dd></div>
-          <div><dt>State</dt><dd>${capital(chosen.condition)}, ${chosen.acked ? 'seen' : 'not seen'}</dd></div>
+          <div><dt>State</dt><dd>${capital(chosen.condition)}</dd></div>
           <div><dt>Started</dt><dd>${when(chosen.start)}</dd></div>
           <div><dt>Ended</dt><dd>${chosen.condition === 'cleared' ? when(chosen.end) : '–'}</dd></div>
-          <div><dt>Found in</dt><dd>${chosen.average ? '15-minute averages' : 'Live data'}</dd></div>
+          <div><dt>Seen by</dt><dd>${chosen.ackedBy ? esc(chosen.ackedBy) + ', ' + when(chosen.ackedAt) : 'Nobody yet'}</dd></div>
         </dl>
         ${chosen.limit === null ? '' : `<h3>Reading and limits</h3>
         <dl class="pairs">
@@ -110,21 +118,29 @@
           <div><dt>Alarm</dt><dd>${limitText(chosen.key, 'alarm')}</dd></div>
         </dl>`}
         <h3>What to do</h3>
-        <p>${alarmHelp(chosen)}</p>`);
+        <p>${alarmHelp(chosen)}</p>
+        ${can('tickets.work') ? `<p class="buttons"><button class="button" data-ticket="${chosen.id}">Make a repair ticket</button></p>` : ''}`);
     }
 
     // ---------- Clicks ----------
     document.querySelector('main').addEventListener('click', (event) => {
-      const { filter: newFilter, id, ack } = event.target.closest('button')?.dataset ?? {};
+      const { filter: newFilter, id, ack, ticket } = event.target.closest('button')?.dataset ?? {};
       if (newFilter) filter = newFilter;
       if (id) chosenId = id;
-      if (ack) acknowledge(allAlarms().filter((entry) => entry.id === ack));
+      if (ack) acknowledge(live.alarms.filter((entry) => entry.id === ack));
       if (newFilter || id) draw();
+      if (ticket) {
+        const entry = live.alarms.find((alarm) => alarm.id === ticket);
+        openForm({ title: 'New repair ticket', text: 'The reading is added by itself.', button: 'Make ticket',
+          fields: [{ name: 'problem', label: 'Problem', type: 'long', value: '' }],
+          save: async (values) => { await api('POST', '/tickets', { ...values, alarm: ticket }); notify('ok', 'Ticket made.', '<a href="tickets.html">Open tickets</a>'); }
+        }).elements.problem.value = SENSORS[entry.key] ? `${SENSORS[entry.key].label} too ${entry.side}` : NODES[entry.key]?.label ?? 'Motor fault';
+      }
     });
     byId('part').onchange = draw;
     byId('ack-all').onclick = () => {
       const part = byId('part').value;
-      acknowledge(allAlarms().filter((entry) => !entry.acked && (!part || entry.key === part) && FILTERS[filter][1](entry)));
+      acknowledge(live.alarms.filter((entry) => !entry.ackedBy && (!part || entry.key === part) && FILTERS[filter][1](entry)));
     };
 
     document.addEventListener('live', draw);

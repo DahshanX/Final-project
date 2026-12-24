@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Repair tickets - ServoSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body data-page="tickets.html">
+
+  <!-- The title bar, status bar, tabs and navigation come from shell.js -->
+  <main class="rows">
+
+    <section class="toolbar">
+      <p class="note" id="rule-text"></p>
+      <div class="buttons">
+        <button class="pick" id="rules" data-only="users.manage" hidden>Edit rules</button>
+        <button class="button" id="add" data-only="tickets.work" hidden>New ticket</button>
+      </div>
+    </section>
+
+    <section class="box">
+      <div class="box-head"><h2>Open</h2><span class="note" id="open-count"></span></div>
+      <div id="open"></div>
+    </section>
+
+    <section class="box">
+      <div class="box-head"><h2>Fixed</h2></div>
+      <div id="fixed"></div>
+    </section>
+
+  </main>
+
+  <!-- Shared scripts: names and limits, page frame, live data -->
+  <script src="sensors.js?v=4"></script>
+  <script src="shell.js?v=4"></script>
+  <script src="live.js?v=4"></script>
+
+  <!-- Page script -->
+  <script>
+    let data = null;
+    const when = (time) => dateText(time) + ' ' + timeText(time).slice(0, 5);
+    const names = (types) => ['Admin', ...types.map((type) => data.types[type] ?? type)].join(', ');
+
+    // The alerts that caused it, with their readings
+    const alertLine = (alert) => `${timeText(alert.at).slice(0, 5)} ${alarmTitle(alert)}${alert.limit === null ? '' : `: <b>${withUnit(alert.key, alert.value)}</b> (limit ${alert.limit})`}`;
+    const readingText = (reading) => Object.entries(reading).map(([key, value]) =>
+      (SENSORS[key] ? `${sensorName(key)} ${withUnit(key, value)}` : `Motors ${esc(value)}`)).join(', ') || 'No data at that moment';
+
+    const card = (ticket) => `<article class="ticket ${ticket.fixed_at ? 'fixed' : ''}">
+      <h3>#${ticket.id} ${esc(ticket.problem)}</h3>
+      <p class="note">${data.areas[ticket.area]} · ${when(ticket.created_at)} · ${ticket.created_by ? 'made by ' + esc(ticket.created_by) : 'opened by itself'} · sent to ${names(ticket.types)}</p>
+      ${ticket.alerts.length ? `<details><summary>${ticket.alerts.length === 1 ? '1 alert' : ticket.alerts.length + ' alerts'}, last: ${alertLine(ticket.alerts.at(-1))}</summary>
+        <ul>${ticket.alerts.map((alert) => `<li>${alertLine(alert)}</li>`).join('')}</ul></details>` : ''}
+      <p><b>Reading:</b> ${readingText(ticket.reading)}</p>
+      ${ticket.fixed_at ? `<p><b>Fixed by:</b> ${esc(ticket.fixed_by)}, ${when(ticket.fixed_at)}</p><p><b>How:</b> ${esc(ticket.fixed_how)}</p>` : ''}
+      ${ticket.mayFix ? `<div class="buttons"><button class="button" data-fix="${ticket.id}">Mark as fixed</button></div>` : ''}</article>`;
+
+    async function load() {
+      data = await api('GET', '/tickets');
+      const { tickets, rules } = data;
+      const open = tickets.filter((ticket) => !ticket.fixed_at), fixed = tickets.filter((ticket) => ticket.fixed_at);
+      byId('rule-text').textContent = `A ticket opens itself after ${rules.count} alerts about the same area within ${rules.minutes} minutes.`;
+      byId('open-count').textContent = open.length + ' open';
+      setHtml('open', open.map(card).join('') || '<p class="note">Nothing to repair.</p>');
+      setHtml('fixed', fixed.map(card).join('') || '<p class="note">No fixed tickets yet.</p>');
+    }
+
+    byId('add').onclick = () => openForm({ title: 'New repair ticket', text: 'The readings of this moment are added by themselves.', button: 'Make ticket',
+      fields: [{ name: 'area', label: 'Area', type: 'select', options: data.areas }, { name: 'problem', label: 'Problem', type: 'long' }],
+      save: async (values) => { await api('POST', '/tickets', values); await load(); } });
+
+    document.querySelector('main').addEventListener('click', (event) => {
+      const { fix } = event.target.dataset;
+      if (fix) openForm({ title: `Ticket #${fix} is fixed`, button: 'Close ticket',
+        fields: [{ name: 'fixedBy', label: 'Fixed by', value: me.username }, { name: 'how', label: 'How was it fixed?', type: 'long' }],
+        save: async (values) => { await api('POST', `/tickets/${fix}/fix`, values); await load(); notify('ok', 'Ticket closed.'); } });
+    });
+
+    byId('rules').onclick = () => openForm({ title: 'Ticket rules', text: 'A ticket opens itself when this many alerts come about the same area. The admin gets every ticket.',
+      fields: [
+        { name: 'count', label: 'Alerts', type: 'number', value: data.rules.count, half: true },
+        { name: 'minutes', label: 'Within (minutes)', type: 'number', value: data.rules.minutes, half: true },
+        ...Object.entries(data.areas).map(([area, name]) => ({ name: area, label: name + ' goes to', type: 'checks', options: data.types, value: data.rules.types[area] }))
+      ],
+      save: async ({ count, minutes, ...types }) => { await api('PUT', '/tickets/rules', { count, minutes, types }); await load(); notify('ok', 'Saved.'); } });
+
+    document.addEventListener('settings', () => attempt(load));
+    document.addEventListener('tickets', () => { if (data) attempt(load); });
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log in - ServoSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body class="login-page">
+  <main class="login box">
+    <h1>ServoSphere</h1>
+
+    <!-- LOGIN -->
+    <form id="login">
+      <p class="note">Log in to see the arm and its sensors.</p>
+      <label class="field">Name<input name="username" autocomplete="username" autocapitalize="none" required autofocus></label>
+      <label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="form-error" role="alert"></p>
+      <button class="button">Log in</button>
+      <p class="note">No account, or lost your password? Ask the admin.</p>
+    </form>
+
+    <!-- FIRST LOGIN: pick your own password -->
+    <form id="first" hidden>
+      <p class="note">Welcome, <b id="who"></b>. Choose your own password to continue.</p>
+      <input name="username" autocomplete="username" hidden>
+      <label class="field" id="old-field">Password you were given<input name="current" type="password" autocomplete="current-password" required></label>
+      <label class="field">New password<input name="next" type="password" autocomplete="new-password" minlength="10" required><small>At least 10 characters</small></label>
+      <label class="field">New password again<input name="again" type="password" autocomplete="new-password" required></label>
+      <p class="form-error" role="alert"></p>
+      <button class="button">Save and continue</button>
+    </form>
+  </main>
+
+  <script>
+    const loginForm = document.getElementById('login');
+    const firstForm = document.getElementById('first');
+    try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('theme')) ?? 'light'; } catch { /* light */ }
+
+    async function send(method, path, body) {
+      const response = await fetch('/api' + path, {
+        method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body)
+      }).catch(() => { throw new Error('Can\'t reach the server. Try again.'); });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error ?? 'Something went wrong. Try again.');
+      return data;
+    }
+
+    // Go to the page they wanted (only our own pages)
+    function enter() {
+      const next = new URLSearchParams(location.search).get('next') ?? '';
+      location.replace(/^[a-z]+\.html$/.test(next) && next !== 'login.html' ? next : 'index.html');
+    }
+
+    function next(user, password = '') {
+      if (!user.mustChange) return enter();
+      document.getElementById('who').textContent = user.username;
+      firstForm.username.value = user.username;
+      firstForm.current.value = password;
+      document.getElementById('old-field').hidden = password !== '';
+      loginForm.hidden = true;
+      firstForm.hidden = false;
+      firstForm.next.focus();
+    }
+
+    // Show the error and don't let people press twice
+    function onSubmit(form, action) {
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        const button = form.querySelector('.button'), error = form.querySelector('.form-error');
+        button.disabled = true;
+        error.textContent = '';
+        try { await action(); } catch (err) { error.textContent = err.message; }
+        button.disabled = false;
+      };
+    }
+
+    onSubmit(loginForm, async () => {
+      const password = loginForm.password.value;
+      next(await send('POST', '/login', { username: loginForm.username.value, password }), password);
+    });
+    onSubmit(firstForm, async () => {
+      if (firstForm.next.value !== firstForm.again.value) throw new Error('The new passwords are not the same');
+      await send('POST', '/password', { current: firstForm.current.value, next: firstForm.next.value });
+      enter();
+    });
+
+    // Already logged in?
+    send('GET', '/me').then((user) => next(user), () => {});
+  </script>
+</body>
+</html>

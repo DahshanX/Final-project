@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alert log - ServoSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body data-page="log.html">
+
+  <!-- The title bar, status bar, tabs and navigation come from shell.js -->
+  <main class="rows">
+
+    <!-- FILTERS -->
+    <form class="buttons" id="filters" aria-label="Filters">
+      <label class="pick-field">From<input class="pick" type="date" name="from" required></label>
+      <label class="pick-field">To<input class="pick" type="date" name="to" required></label>
+      <label class="pick-field">Level<select class="pick" name="level"><option value="">Both</option><option value="warning">Yellow</option><option value="alarm">Red</option></select></label>
+      <label class="pick-field">Part<select class="pick" name="part" id="part"><option value="">All parts</option></select></label>
+    </form>
+
+    <!-- LOG: every alert that was ever saved -->
+    <section class="box">
+      <div class="box-head"><h2>Alert log</h2><p class="note" id="count"></p></div>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Started</th><th>Alert</th><th>Level</th><th class="hide-phone">Worst value</th><th class="hide-phone">Limit</th><th>Lasted</th><th class="hide-phone">Seen by</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="buttons" id="pages" hidden>
+        <button class="pick" id="newer">Newer</button><button class="pick" id="older">Older</button><span class="note" id="page-text"></span>
+      </p>
+      <p class="note" data-only="data.export" hidden>To save it as a file, use <a href="history.html#export">Export data</a>.</p>
+    </section>
+
+  </main>
+
+  <!-- Shared scripts: names and limits, page frame, live data -->
+  <script src="sensors.js?v=4"></script>
+  <script src="shell.js?v=4"></script>
+  <script src="live.js?v=4"></script>
+
+  <!-- Page script -->
+  <script>
+    const form = byId('filters');
+    let page = 0, asked = 0;
+    form.from.value = dayText(29);
+    form.to.value = dayText();
+
+    // 95000 -> "1 min 35 s"
+    function lasted(ms) {
+      const s = Math.max(1, Math.round(ms / 1000));
+      if (s < 60) return s + ' s';
+      if (s < 3600) return Math.floor(s / 60) + ' min ' + (s % 60) + ' s';
+      return Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min';
+    }
+
+    async function load() {
+      if (!form.reportValidity()) return;
+      const mine = ++asked;
+      const { total, alarms, pages, rows } = await api('GET', '/alarms/log?' + new URLSearchParams({ ...Object.fromEntries(new FormData(form)), page, tz: TIME_ZONE }));
+      if (mine !== asked) return;                // a newer question is already on its way
+      byId('count').textContent = `${total} ${total === 1 ? 'alert' : 'alerts'}: ${alarms} red, ${total - alarms} yellow`;
+      setHtml('rows', rows.map((row) => `<tr>
+        <td class="number">${dateText(row.started_at)} ${timeText(row.started_at)}</td><td>${alarmTitle(row)}</td>
+        <td><span class="status ${row.level}">${row.level === 'alarm' ? 'Red' : 'Yellow'}</span></td>
+        <td class="number hide-phone">${row.limit === null ? '–' : withUnit(row.key, row.value)}</td>
+        <td class="number hide-phone">${row.limit === null ? '–' : row.limit + ' ' + SENSORS[row.key].unit}</td>
+        <td class="number">${row.ended_at ? lasted(new Date(row.ended_at) - new Date(row.started_at)) : 'Still on'}</td>
+        <td class="hide-phone">${row.acked_by ? esc(row.acked_by) : 'Nobody'}</td></tr>`).join('') || '<tr><td colspan="7">No alerts in this period.</td></tr>');
+      byId('pages').hidden = pages < 2;
+      byId('newer').disabled = page === 0;
+      byId('older').disabled = page >= pages - 1;
+      byId('page-text').textContent = `Page ${page + 1} of ${pages}`;
+    }
+    const go = (to) => { page = to; attempt(load); };
+    form.onchange = () => go(0);
+    form.onsubmit = (event) => event.preventDefault();
+    byId('newer').onclick = () => go(page - 1);
+    byId('older').onclick = () => go(page + 1);
+
+    document.addEventListener('settings', () => {
+      const parts = [...Object.keys(SENSORS).map((key) => [key, sensorName(key)]), ['motor', 'Arm motors'], ...Object.keys(NODES).map((key) => [key, nodeName(key)])];
+      const picked = byId('part').value;
+      setHtml('part', '<option value="">All parts</option>' + parts.map(([key, name]) => `<option value="${key}">${name}</option>`).join(''));
+      byId('part').value = picked;
+      attempt(load);
+    });
+    setInterval(() => { if (live.connected && page === 0) attempt(load); }, 15_000);
+  </script>
+
+</body>
+</html>

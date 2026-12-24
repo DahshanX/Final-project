@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-page="arm.html">
 
@@ -36,15 +36,8 @@
           <h2>Joints</h2>
           <p class="note">Total <b id="total-current">–</b> at <b id="servo-voltage">–</b></p>
         </div>
-        <div class="cards three pairs-on-phone">
-          <div class="card"><h3>1 · Base</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
-          <div class="card"><h3>2 · Shoulder</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
-          <div class="card"><h3>3 · Elbow</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
-          <div class="card"><h3>4 · Wrist pitch</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
-          <div class="card"><h3>5 · Wrist roll</h3><p class="big">– <span class="unit">°</span></p><p class="note">– A</p></div>
-          <div class="card"><h3>6 · Gripper</h3><p class="big">–</p><p class="note">– A</p></div>
-        </div>
-        <p class="note">Each motor should stay under 1.5 A. Above 2.2 A it may be blocked.</p>
+        <div class="cards three pairs-on-phone" id="joints"></div>
+        <p class="note" id="motor-limit"></p>
       </section>
 
       <!-- ARM SENSORS -->
@@ -62,25 +55,23 @@
     <!-- RIGHT: controls, macros, who is in control -->
     <div class="stack">
 
-      <!-- CONTROLS: remove "disabled" when the arm is linked -->
+      <!-- CONTROLS: one person at a time -->
       <section class="box">
-        <div class="box-head"><h2>Controls</h2><span class="status none">Not linked</span></div>
-        <div class="buttons">
-          <button class="button" disabled>Home</button>
-          <button class="button" disabled>Open gripper</button>
-          <button class="button" disabled>Close gripper</button>
+        <div class="box-head"><h2>Controls</h2><span id="arm-link"></span></div>
+        <p id="control-text"></p>
+        <div class="buttons control-row"><button class="button" id="control-button"></button></div>
+        <div class="buttons" id="commands">
+          <button class="button" data-action="home">Home</button>
+          <button class="button" data-action="open">Open gripper</button>
+          <button class="button" data-action="close">Close gripper</button>
         </div>
-        <p class="note">The site can't move or stop the arm yet. Use the remote, and the power switch to stop it.</p>
+        <p class="note">The power switch always stops the arm, even without internet.</p>
       </section>
 
-      <!-- LAST COMMAND: sent -> answered -->
+      <!-- LAST COMMAND: who sent it, and what the arm answered -->
       <section class="box">
         <div class="box-head"><h2>Last command</h2></div>
-        <dl class="pairs">
-          <div><dt>Command</dt><dd>None</dd></div>
-          <div><dt>Answer from the arm</dt><dd>–</dd></div>
-          <div><dt>Result</dt><dd>–</dd></div>
-        </dl>
+        <dl class="pairs" id="last-command"></dl>
       </section>
 
       <!-- MACROS -->
@@ -104,14 +95,59 @@
 
   </main>
 
-  <!-- Shared scripts: sensor limits, page frame, live data -->
-  <script src="sensors.js"></script>
-  <script src="shell.js"></script>
-  <script src="live.js"></script>
+  <!-- Shared scripts: names and limits, page frame, live data -->
+  <script src="sensors.js?v=4"></script>
+  <script src="shell.js?v=4"></script>
+  <script src="live.js?v=4"></script>
 
   <!-- Page script: the values we already get -->
   <script>
+    const ACTIONS = { home: 'Home', open: 'Open gripper', close: 'Close gripper' };
+    const ANSWERS = { done: 'Done', refused: 'Refused by the arm', 'no answer': 'No answer', 'not sent': 'Not sent' };
+
+    // Joint names and limits
+    document.addEventListener('settings', () => {
+      setHtml('joints', Object.entries(JOINTS).map(([n, name]) => `
+        <div class="card"><h3>${n} · ${esc(name)}</h3>
+          <p class="big">– ${n === '6' ? '' : '<span class="unit">°</span>'}</p><p class="note">– A</p></div>`).join(''));
+      byId('motor-limit').textContent = `Each motor should stay under ${MOTOR.warn} A. Above ${MOTOR.alarm} A it may be blocked.`;
+    });
+
+    // ---------- Controls ----------
+    const mine = () => live.arm.control?.name === me.username;
+
+    byId('control-button').onclick = () => attempt(() => api('POST', '/arm/control', { take: !mine() }));
+    byId('commands').onclick = (event) => {
+      const { action } = event.target.dataset;
+      if (action) armCommand('cmd', { action });
+    };
+
+    function drawControls() {
+      const { control, stopped, last } = live.arm;
+      const online = armOnline(), allowed = can('arm.move');
+      setHtml('arm-link', `<span class="status ${online ? 'ok' : 'none'}">${online ? 'Online' : 'Arm offline'}</span>`);
+
+      byId('control-text').textContent =
+        !allowed ? 'Your account can watch, but not move the arm.' :
+        stopped ? 'STOP is on. The arm can\'t move until it is released.' :
+        !online ? 'The buttons switch on when the arm is online.' :
+        mine() ? 'You control the arm.' :
+        control ? `${control.name} controls the arm.` : 'Nobody controls the arm from the site.';
+
+      const button = byId('control-button');
+      button.hidden = !allowed;
+      button.textContent = mine() ? 'Give back control' : control ? 'Take over' : 'Take control';
+      button.disabled = !mine() && (!online || stopped || (control && me.role !== 'admin'));
+      for (const item of byId('commands').children) item.disabled = !online || stopped || !mine();
+
+      setHtml('last-command', `
+        <div><dt>Command</dt><dd>${last ? ACTIONS[last.action] ?? capital(last.action) : 'None'}</dd></div>
+        <div><dt>Sent by</dt><dd>${last ? esc(last.by) + ', ' + timeText(last.at) : '–'}</dd></div>
+        <div><dt>Answer from the arm</dt><dd>${last ? ANSWERS[last.result] : '–'}</dd></div>`);
+    }
+
     document.addEventListener('live', () => {
+      drawControls();
       const volt = current('volt'), curr = current('curr'), motor = motorState();
       byId('servo-voltage').textContent = volt === null ? '–' : withUnit('volt', volt);
       byId('total-current').textContent = curr === null ? '–' : withUnit('curr', curr);

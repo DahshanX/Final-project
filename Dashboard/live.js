@@ -1,5 +1,7 @@
-// Live data for every page: connection, newest values, pulses and alarms.
-// Pages listen to the "live" event and redraw themselves.
+// Account, live data and arm control for every page.
+// Pages listen to two events:
+//   "settings" - names and limits are loaded, or were changed
+//   "live"     - something new arrived (also once a second)
 const live = {
   connected: false,
   tried: false,                                  // the first connection attempt has ended
@@ -8,16 +10,21 @@ const live = {
   values: {},                                    // sensor -> { value, at }
   motor: null,                                   // { value, at }
   lastReading: null,
-  history: null                                  // 15-minute averages of the last 24 h
+  history: null,                                 // 15-minute averages of the last 24 h
+  alarms: [],                                    // newest first
+  arm: { control: null, stopped: false, last: null }
 };
+let me = null;                                   // the logged-in account
 
 const OLD_MS = 10_000;                           // no reading for 10 s = no data
 const LATE_MS = 5_000;                           // no pulse for 5 s = late
 const BUCKET_MS = 15 * 60_000;                   // one history point = 15 minutes
 
+const can = (permission) => me?.permissions.includes(permission) ?? false;
 const fresh = (item) => (item && Date.now() - item.at < OLD_MS ? item.value : null);
 const current = (name) => fresh(live.values[name]);
 const motorState = () => fresh(live.motor);
+const armOnline = () => live.connected && live.nodes.motors === 'online';
 const isLate = (node) => !live.pulses[node] || Date.now() - live.pulses[node] >= LATE_MS;
 
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
@@ -34,140 +41,91 @@ function ageText(ms) {
 }
 const pulseText = (node) => (live.pulses[node] ? ageText(Date.now() - live.pulses[node]) : 'None yet');
 
+// ---------- Talk to the server ----------
+async function api(method, path, body) {
+  let response;
+  try {
+    response = await fetch('/api' + path, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body && JSON.stringify(body)
+    });
+  } catch {
+    throw new Error('Can\'t reach the server. Try again.');
+  }
+  if (response.status === 401) {
+    location.href = 'login.html?next=' + encodeURIComponent(document.body.dataset.page);
+    return new Promise(() => {});                // the page is leaving
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error ?? 'The server said no (' + response.status + ')');
+  return data;
+}
+
+// Run something and show the error at the bottom if it fails
+async function attempt(action) {
+  try {
+    return await action();
+  } catch (err) {
+    notify('warning', esc(err.message));
+  }
+}
+
 // ---------- Alarms ----------
-// The list is kept in this browser. One entry: { key, side, level, value, limit, start, end }
-const CLEAR_MS = 10_000;                         // must be fine for 10 s before an alarm clears
-const MAX_ALARMS = 200;
-const okSince = {};                              // key -> since when it is fine again
-let activeKeys = new Set();                      // alarms that are true right now
+const activeAlarms = () => live.alarms.filter((alarm) => alarm.condition === 'active');
 
-// What is wrong right now? Things we know nothing about are left out.
-function checkNow() {
-  const found = {};
-  for (const name in SENSORS) {
-    const value = current(name);
-    if (value !== null) found[name] = { ...limitHit(name, value), value };
-  }
-  for (const node in live.nodes) {
-    const state = live.nodes[node];
-    if (state === 'unknown') continue;
-    found[node] = { online: {}, warning: { level: 'warning' }, offline: { level: 'alarm' } }[state];
-  }
-  if (motorState()) found.motor = motorState() === 'fault' ? { level: 'alarm' } : {};
-  return found;
-}
-
-function updateAlarms() {
-  const log = store.get('alarms', []);
-  const now = Date.now();
-  let changed = false;
-  activeKeys = new Set();
-
-  for (const [key, { level, side = null, limit = null, value = null }] of Object.entries(checkNow())) {
-    let open = log.find((entry) => entry.key === key && !entry.end);
-
-    // Too high became too low: that is a new alarm
-    if (open && level && open.side !== side) { open.end = now; open = null; changed = true; }
-
-    if (level) {
-      delete okSince[key];
-      activeKeys.add(key);
-      if (!open) {
-        const entry = { key, side, level, value, limit, start: now, end: null };
-        log.unshift(entry);
-        notify(level, `<b>${capital(level)}:</b> ${alarmTitle(entry)}`);
-        changed = true;
-      } else {
-        const worse = side === 'high' ? value > open.value : side === 'low' && value < open.value;
-        if (worse) { open.value = value; changed = true; }
-        if (level === 'alarm' && open.level === 'warning') {
-          Object.assign(open, { level, limit });
-          forgetAck(open);                       // it got worse, so it needs a new look
-          notify(level, `<b>Alarm:</b> ${alarmTitle(open)}`);
-          changed = true;
-        }
-      }
-    } else if (open) {
-      okSince[key] ??= now;
-      if (now - okSince[key] >= CLEAR_MS) { open.end = okSince[key]; delete okSince[key]; changed = true; }
-      else activeKeys.add(key);
-    }
-  }
-  if (changed) store.set('alarms', log.slice(0, MAX_ALARMS));
-}
-
-// Times in the last 24 h when the 15-minute average was outside a limit
-function historyAlarms() {
-  const list = [];
-  for (const name in SENSORS) {
-    let open = null;
-    for (const row of live.history ?? []) {
-      const value = row[name]?.[0];
-      const hit = value === undefined ? null : limitHit(name, value);
-      if (!hit) { open = null; continue; }
-      if (open && (open.end !== row.t || open.side !== hit.side)) open = null;   // gap or other side
-      if (!open) {
-        open = { key: name, ...hit, value, start: row.t, average: true };
-        list.push(open);
-      }
-      open.end = row.t + BUCKET_MS;
-      if (hit.level === 'alarm') Object.assign(open, { level: 'alarm', limit: hit.limit });
-      open.value = hit.side === 'high' ? Math.max(open.value, value) : Math.min(open.value, value);
-    }
-  }
-  return list;
-}
-
-// Live alarms + alarms from the history (not twice), newest first
-function allAlarms() {
-  const seen = store.get('alarms', []);
-  const acks = store.get('acks', []);
-  const overlaps = (a, b) => a.key === b.key && a.start < (b.end ?? Infinity) && b.start < (a.end ?? Infinity);
-  const older = historyAlarms().filter((entry) => !seen.some((other) => overlaps(entry, other)));
-
-  return [...seen, ...older].sort((a, b) => b.start - a.start).map((entry) => ({
-    ...entry,
-    id: entry.key + '-' + entry.start,
-    condition: entry.end && entry.end <= Date.now() ? 'cleared' : activeKeys.has(entry.key) ? 'active' : 'not confirmed',
-    acked: acks.some((ack) => isAckOf(ack, entry))
-  }));
-}
-
-// Acknowledge = "I have seen it". It does not fix the cause.
-const isAckOf = (ack, entry) => ack.key === entry.key && ack.t >= entry.start && ack.t <= (entry.end ?? Infinity);
-function acknowledge(entries) {
-  const added = entries.map((entry) => ({ key: entry.key, t: entry.end ?? Date.now() }));
-  store.set('acks', [...added, ...store.get('acks', [])].slice(0, 500));
-  document.dispatchEvent(new Event('live'));
-}
-function forgetAck(entry) {
-  store.set('acks', store.get('acks', []).filter((ack) => !isAckOf(ack, entry)));
-}
-
-// ---------- Alarm texts ----------
 function alarmTitle({ key, side, level }) {
-  if (SENSORS[key]) return `${SENSORS[key].label} too ${side}`;
+  if (SENSORS[key]) return `${sensorName(key)} too ${side}`;
   if (key === 'motor') return 'Motor fault';
-  return NODES[key] + (level === 'alarm' ? ' is offline' : ' reports a problem');
+  return nodeName(key) + (level === 'alarm' ? ' is offline' : ' reports a problem');
 }
 const alarmPart = (key) => SENSORS[key]?.part ?? (key === 'motor' ? '6 × MG996R' : 'ESP32');
-function alarmHelp({ key, side }) {
-  if (SENSORS[key]) return SENSORS[key][side];
-  if (key === 'motor') return 'Switch the arm off, look for a blocked joint or a loose wire, then start it again.';
-  if (key === 'gateway') return 'Check its power and the Wi-Fi. Without the gateway no device can send data.';
-  return 'Check its power and the CAN wires to the gateway.';
+const alarmHelp = ({ key, side }) => esc(SENSORS[key]?.[side] ?? (key === 'motor' ? MOTOR.help : NODES[key].help));
+
+const acknowledge = (alarms) => attempt(() => api('POST', '/alarms/ack', { ids: alarms.map((alarm) => alarm.id) }));
+
+function showAlarm(alarm) {
+  const value = alarm.limit === null ? '' : `<b>${withUnit(alarm.key, alarm.value)}</b>, limit ${alarm.limit}. `;
+  popup({
+    id: alarm.id, level: alarm.level, title: (alarm.level === 'alarm' ? 'Red alarm: ' : 'Yellow warning: ') + alarmTitle(alarm),
+    text: value + alarmHelp(alarm),
+    buttons: (can('alarms.ack') ? `<button class="pick" data-seen="${alarm.id}">I've seen it</button>` : '') + '<a class="pick" href="alarms.html">Open alarms</a>'
+  });
+}
+document.addEventListener('click', (event) => {
+  const { seen } = event.target.dataset;
+  if (seen) acknowledge(live.alarms.filter((alarm) => alarm.id === seen));
+});
+
+// Tell about alarms that are new since the last list. The first list tells the 3 worst ones.
+let known = null;
+function useAlarms(alarms) {
+  live.alarms = alarms;
+  const open = activeAlarms();
+  const isNew = open.filter((alarm) => !alarm.ackedBy && known?.get(alarm.id) !== alarm.level);
+  if (me.popup) for (const alarm of isNew.sort((a, b) => (a.level === 'alarm') - (b.level === 'alarm')).slice(-3)) showAlarm(alarm);
+  for (const alarm of alarms) if (alarm.ackedBy) document.querySelector(`[data-popup="${alarm.id}"]`)?.remove();
+  known = new Map(alarms.map((alarm) => [alarm.id, alarm.level]));
+}
+
+// A new repair ticket: a pop-up for the people it was sent to
+function useTicket(added) {
+  if (added && me.popup && (me.role === 'admin' || added.types.includes(me.role))) {
+    popup({ id: 'ticket' + added.id, level: 'info', title: 'New repair ticket', text: esc(added.problem), buttons: '<a class="pick" href="tickets.html">Open tickets</a>' });
+  }
+  document.dispatchEvent(new Event('tickets'));
 }
 
 // ---------- State of the whole system ----------
 function systemState() {
-  const active = allAlarms().filter((entry) => entry.condition === 'active');
-  const alarms = active.filter((entry) => entry.level === 'alarm').length;
-  const warnings = active.length - alarms;
-  const hasData = Object.keys(SENSORS).some((name) => current(name) !== null);
-
   if (!live.connected) {
     return { text: live.tried ? 'No connection' : 'Connecting', style: 'none', alarms: 0, warnings: 0 };
   }
+  const active = activeAlarms();
+  const alarms = active.filter((alarm) => alarm.level === 'alarm').length;
+  const warnings = active.length - alarms;
+  const hasData = Object.keys(SENSORS).some((name) => current(name) !== null);
+  if (live.arm.stopped) return { text: 'Stopped', style: 'alarm', alarms, warnings };
   if (alarms) return { text: 'Alarm', style: 'alarm', alarms, warnings };
   if (warnings) return { text: 'Warning', style: 'warning', alarms, warnings };
   return { text: hasData ? 'Normal' : 'No data', style: hasData ? 'ok' : 'none', alarms, warnings };
@@ -179,21 +137,116 @@ function showStatusBar() {
   byId('state-text').textContent = state.text;
   byId('state-icon').className = 'state-icon ' + state.style;
   byId('alarm-text').textContent = !live.connected ? 'Unknown' : count ? count + ' active' : 'None';
-  byId('alarm-icon').className = 'state-icon ' + (count ? state.style : '');
+  byId('alarm-icon').className = 'state-icon ' + (state.alarms ? 'alarm' : state.warnings ? 'warning' : '');
   byId('status-bar').classList.toggle('alarm', state.style === 'alarm');
   const motor = motorState();
   byId('arm-text').textContent = motor ? capital(motor) : 'No data';
   byId('arm-icon').className = 'state-icon ' + ({ running: 'ok', fault: 'alarm' }[motor] ?? '');
+  showStop();
 }
 
-function refresh() {
-  if (live.connected) updateAlarms();
-  else activeKeys = new Set();
-  showStatusBar();
-  document.dispatchEvent(new Event('live'));
+// ---------- Arm control ----------
+const RESULTS = {
+  done: ['ok', 'The arm did it.'],
+  refused: ['warning', 'The arm refused.'],
+  'no answer': ['alarm', '<b>The arm did not answer.</b> Use the power switch if you need to stop it.']
+};
+async function armCommand(path, body) {
+  const answer = await attempt(() => api('POST', '/arm/' + path, body));
+  if (answer?.result) notify(...RESULTS[answer.result]);
 }
+
+// The button is STOP, or "Release" after a STOP
+function showStop() {
+  const { stopped } = live.arm;
+  const button = byId('stop');
+  button.textContent = stopped ? 'Release' : 'STOP';
+  button.classList.toggle('release', stopped);
+  button.disabled = !armOnline() || !(stopped ? can('arm.release') : can('arm.stop') || can('arm.move'));
+  byId('stop-info').textContent = stopped ? 'STOP is on' : armOnline() ? '' : 'Arm offline';
+}
+byId('stop').onclick = () => {
+  if (!live.arm.stopped) return armCommand('stop');
+  openForm({ title: 'Release STOP?', text: 'The arm can move again. Make sure nobody is near it.', button: 'Release STOP',
+    save: async () => { await armCommand('release'); } });
+};
+
+// ---------- Your account ----------
+function showAccount() {
+  byId('user-name').textContent = me.username;
+  byId('user-type').firstChild.textContent = me.type;
+  byId('menu-user').textContent = `${me.username} (${me.type})`;
+  for (const item of document.querySelectorAll('[data-only]')) item.hidden = !can(item.dataset.only);
+}
+byId('change-password').onclick = () => {
+  byId('menu').close();
+  openForm({
+    title: 'Change password', text: 'Your other devices are logged out.',
+    fields: [
+      { name: 'current', label: 'Current password', type: 'password' },
+      { name: 'next', label: 'New password', type: 'password', hint: 'At least 10 characters' }
+    ],
+    save: async (values) => { await api('POST', '/password', values); location.reload(); }
+  });
+};
+byId('alert-mails').onclick = () => attempt(async () => {
+  byId('menu').close();
+  const now = await api('GET', '/mail');
+  if (!now.allowed || !now.ready) {
+    openForm({ title: 'Alert emails', text: now.allowed ? 'The mail account of the site is not set up yet.' : 'The admin switched emails off for your account.' });
+    return;
+  }
+  openForm({
+    title: 'Alert emails', text: 'You also get the repair tickets that belong to your account type.',
+    fields: [
+      { name: 'email', label: 'Send to', type: 'email', value: now.email ?? '', hint: 'A new address gets a code first. Leave empty to remove it.' },
+      { name: 'level', label: 'Send me', type: 'select', value: now.level, options: { warning: 'Yellow warnings and red alarms', alarm: 'Only red alarms', off: 'Nothing' } }
+    ],
+    save: async (values) => {
+      const { saved } = await api('PUT', '/mail', values);
+      if (saved) { notify('ok', 'Saved.'); return; }
+      openForm({
+        title: 'Type the code', text: `We sent a 6-digit code to <b>${esc(values.email)}</b>. Look in the spam folder too.`, button: 'Confirm',
+        fields: [{ name: 'code', label: 'Code' }],
+        save: async (code) => { await api('POST', '/mail/confirm', code); notify('ok', 'Done. Alerts will be sent to you.'); }
+      });
+      return 'keep open';
+    }
+  });
+});
+byId('log-out').onclick = () => attempt(async () => {
+  await api('POST', '/logout');
+  location.href = 'login.html';
+});
 
 // ---------- Connection ----------
+function refresh() {
+  showStatusBar();
+  if (me) document.dispatchEvent(new Event('live'));
+}
+
+async function loadSettings() {
+  useSettings(await api('GET', '/settings'));
+  document.dispatchEvent(new Event('settings'));
+}
+
+// Who am I, then names and limits, then live data. Tries again when the server is away.
+async function start() {
+  try {
+    me = await api('GET', '/me');
+    if (me.mustChange) { location.href = 'login.html'; return; }
+    showAccount();
+    await loadSettings();
+    connectLive();
+  } catch (err) {
+    console.error(err);
+    live.tried = true;
+    setTimeout(start, 3000);
+  }
+  document.body.classList.remove('waiting');
+  refresh();
+}
+
 function connectLive() {
   const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
   const socket = new WebSocket(scheme + location.host + '/ws');
@@ -209,6 +262,10 @@ function connectLive() {
     const message = JSON.parse(event.data);
     if (message.type === 'status') Object.assign(live.nodes, message.nodes);
     if (message.type === 'pulse') live.pulses[message.node] = Date.now() - message.age;
+    if (message.type === 'alarms') useAlarms(message.alarms);
+    if (message.type === 'arm') live.arm = message;
+    if (message.type === 'tickets') useTicket(message.added);
+    if (message.type === 'settings') attempt(loadSettings);
     if (message.type === 'reading') {
       const at = live.lastReading = Date.now();
       const { motor, ...values } = message.values;
@@ -218,13 +275,14 @@ function connectLive() {
     refresh();
   };
 
-  // Connection lost: show it, then try again
-  socket.onclose = () => {
+  // Connection lost, or the account was changed: start again
+  socket.onclose = (event) => {
+    if (event.code === 4001) { setTimeout(() => location.reload(), 500); return; }
     live.connected = false;
     live.tried = true;
     for (const node in live.nodes) live.nodes[node] = 'unknown';
     refresh();
-    setTimeout(connectLive, 3000);
+    setTimeout(start, 3000);
   };
 }
 
@@ -232,9 +290,7 @@ function connectLive() {
 async function loadHistory() {
   if (!('history' in document.body.dataset)) return;
   try {
-    const response = await fetch('/api/history');
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    live.history = await response.json();
+    live.history = await api('GET', '/history');
     refresh();
   } catch (err) {
     console.error('Could not load history:', err);
@@ -245,9 +301,6 @@ async function loadHistory() {
 setInterval(refresh, 1000);
 setInterval(() => { if (live.connected) loadHistory(); }, 60_000);
 
-// Start when the page is ready (not when opened as a plain file)
-document.addEventListener('DOMContentLoaded', () => {
-  if (location.host) connectLive();
-  else live.tried = true;
-  refresh();
-});
+// Start when the page is ready. The page stays hidden until we know who you are.
+document.body.classList.add('waiting');
+document.addEventListener('DOMContentLoaded', start);

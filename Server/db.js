@@ -4,13 +4,19 @@ import pg from 'pg';
 const NAMES = ['temp', 'hum', 'gas', 'air', 'volt', 'curr'];
 const CACHE_MS = 10_000;
 
-const db = new pg.Pool({
+export const db = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
   connectionTimeoutMillis: 5000
 });
 db.on('error', (err) => console.error('Database connection lost:', err.message));
 
 export const closeDb = () => db.end();
+
+// Write down who did what
+export async function log(user, action, detail = null) {
+  await db.query('INSERT INTO audit_log (user_id, username, action, detail) VALUES ($1, $2, $3, $4)',
+    [user.id, user.username, action, detail]);
+}
 
 // The sensor node's id (created the first time)
 let sensorId;

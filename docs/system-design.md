@@ -172,12 +172,42 @@ The gateway turns each of these into the matching CAN message (section 3).
 | Arm control | `POST /api/arm/stop`, `/api/arm/cmd` → publishes MQTT, waits for `arm/ack` (5 s timeout) |
 | Camera | `POST /api/camera/frame` (device token), `GET /api/camera/latest.jpg` |
 
-**Accounts:** one account per person.
-- Login: `POST /api/login` with username + password → session cookie (HTTP-only, secure). `POST /api/logout`.
-- Passwords stored as **argon2** hashes, never plain text.
-- **Roles:** `viewer` (watch only) and `operator` (can control the arm). Accounts are created by an admin, with no public sign-up.
-- Every arm command is saved in `audit_log` with the user who sent it.
-- Control endpoints **require an operator login**. Viewing pages can stay public.
+**Accounts:** one account per person. Nobody sees anything without logging in.
+- Login: `POST /api/login` with username + password → session cookie (HTTP-only, secure, 7 days). `POST /api/logout`.
+- Passwords are stored as **argon2** hashes. New accounts get a one-time password and must choose their own.
+- There is **one admin**, who may do everything and is the only one who manages accounts. A lost admin password is reset on the server with `node --env-file=.env scripts/admin.js`.
+- Every change and arm command is saved in `audit_log` with the name of the person.
+
+| Type | May do (everyone sees all data) |
+|---|---|
+| Admin | everything |
+| Engineer | all limits, names and help texts, macros, move and STOP the arm |
+| Safety officer | press and release STOP, gas and air limits, acknowledge alarms, activity log |
+| Operator | move and STOP the arm, acknowledge alarms |
+| Technician | acknowledge alarms, repair notes, server details |
+| Viewer | look only |
+| Custom | the permissions the admin ticks |
+
+The admin can change what every type except Admin may do, in the "Account types" table on the Accounts page. Defaults are in `Server/permissions.js`; changes are in the `role_permissions` table. Who moves the arm can always press STOP.
+
+**Arm control from the site:** one person at a time. "Take control" gives it to you, the admin can take over, and it ends after 2 quiet minutes or when the page is closed. STOP doesn't need control. Commands expire after 5 s, so the arm never moves late.
+
+**Limits, names and texts:** defaults are in `Server/settings.js`; changes made on the site are in the `settings` table. The limits of a single motor are only stored: the motors node still has to use them.
+
+**Alarms:** the server checks every second, also when no page is open. An alarm clears after 10 s inside the limits.
+
+**Alerts:** two levels, yellow (warning) and red (alarm). New ones show a pop-up. People set their own address (confirmed with a code) and level under menu > Alert emails; the admin can switch pop-ups and mails off per account. Mails go out through Gmail (`MAIL_USER`, `MAIL_PASSWORD` in `.env`, set with `Server/scripts/mail.js`): at most one every 15 s per person, and the same alert not again within 15 min.
+
+**Repair tickets:** 3 alerts about one area within 10 minutes open a ticket by itself (the admin can change the numbers). It keeps the alerts and all readings, and goes to the connected types and the admin. Closing one asks who fixed it and how.
+
+| Area | Alerts | Goes to (can be changed) |
+|---|---|---|
+| Gas and air | gas, air quality | safety officer |
+| Temperature and humidity | temperature, humidity | safety officer, technician |
+| Power and motors | voltage, current, motor fault | engineer, technician |
+| Devices and network | gateway, sensor node, motors node | technician |
+
+**Alert log, export, uptime:** the log has every alert with date filters. Export gives CSV files (readings, alerts, tickets, uptime, activity). Uptime is counted in seconds per hour.
 
 **Macros (stored on the server):**
 - Record: the server saves `arm/state` angles at 20 Hz between `record_start` and `record_stop` into `macros.steps`.
@@ -191,16 +221,24 @@ The gateway turns each of these into the matching CAN message (section 3).
 
 | Table | Columns |
 |---|---|
-| `users` | `id`, `username`, `password_hash`, `role` (viewer/operator/admin), `active`, `created_at` |
+| `users` | `id`, `username`, `password_hash`, `role`, `permissions` (custom type), `active`, `must_change`, `version`, `last_login`, `popup`, `mail`, `email`, `mail_level`, `created_at` |
+| `role_permissions` | `role`, `permissions` (only the types the admin changed) |
+| `tickets` | `id`, `area`, `problem`, `alerts`, `reading` (jsonb), `types`, `created_by` (empty = automatic), `created_at`, `fixed_by`, `fixed_how`, `closed_by`, `fixed_at` |
+| `options` | `key`, `value` (ticket rules, start of the uptime count) |
+| `uptime` | `name`, `hour`, `up` (seconds online) |
 | `devices` | `id`, `name`, `label`, `kind`, `created_at` |
 | `readings` | `device_id`, `ts` (server time), `payload` (jsonb, e.g. `{"temp":27.4,"hum":48,"gas":12,"air":20}`) |
 | `arm_state` | `ts`, `angles` (int[6]), `currents` (real[6]), `gyro` (real[3]), `temp`, `source`, `faults` |
 | `node_status` | `ts`, `node`, `state` |
-| `audit_log` | `id`, `user_id`, `action`, `detail` (jsonb), `ts`: every arm command and who sent it |
+| `audit_log` | `id`, `user_id`, `username`, `action`, `detail` (jsonb), `ts`: every change and arm command, and who did it |
+| `settings` | `key`, `value` (jsonb): changed limits, names and texts |
+| `alarms` | `id`, `key`, `side`, `level`, `value`, `limit_value`, `started_at`, `ended_at`, `acked_by`, `acked_at` |
+| `notes` | `id`, `username`, `text`, `ts` |
+| `session` | login sessions |
 | `macros` | `id`, `name`, `steps` (jsonb: list of angle sets + timing), `created_by` (user_id), `created_at` |
 | `camera_frames` | `id`, `ts`, `path` |
 
-Created so far: `users`, `devices`, `readings`, `audit_log`. The others are added when needed.
+Created so far: `users`, `devices`, `readings`, `audit_log`, `settings`, `alarms`, `notes`, `session`. The others are added when needed.
 
 The dashboard's 15-minute averages come from `readings` (one SQL query grouping by 15 minutes).
 
@@ -214,4 +252,4 @@ The dashboard's 15-minute averages come from `readings` (one SQL query grouping 
 | Boards | ESP32 for gateway, motors node and sensor node · ESP32-CAM for the camera · ATmega328P for the remote |
 | Arm control from the site | Yes (STOP, home, gripper, macros) |
 | Macro storage | On the server; replayed by streaming angles |
-| Dashboard login | One account per person, with viewer / operator roles |
+| Dashboard login | One account per person, 6 types + custom, one admin above all |

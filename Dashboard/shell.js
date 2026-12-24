@@ -1,12 +1,17 @@
 // The frame around every page: title bar, status bar, option panel, menu and bottom navigation.
 // The places of these parts follow the Siemens HMI Template Suite guide.
 
+// "only" = needs this permission
 const PAGES = [
   { file: 'index.html',   name: 'Overview',     icon: 'home' },
   { file: 'history.html', name: '24 h history', icon: 'chart' },
   { file: 'arm.html',     name: 'Arm & camera', icon: 'arm' },
   { file: 'alarms.html',  name: 'Alarms',       icon: 'bell' },
-  { file: 'system.html',  name: 'System',       icon: 'chip' }
+  { file: 'system.html',  name: 'System',       icon: 'chip' },
+  { file: 'users.html',   name: 'Accounts',     icon: 'user', only: 'users.manage' },
+  // These open from the tabs on the Alarms page
+  { file: 'log.html',     name: 'Alert log',      under: 'alarms.html' },
+  { file: 'tickets.html', name: 'Repair tickets', under: 'alarms.html' }
 ];
 
 // ---------- Icons ----------
@@ -21,8 +26,13 @@ const ICONS = {
   power: 'M12 3v9M7 6.5a8 8 0 1 0 10 0',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-5 3-7 8-7s8 2 8 7',
   full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
-  theme: 'M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18',
+  moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  up: 'M12 20V5M6 11l6-6 6 6',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
   save: 'M12 4v11M7 11l5 5 5-5M4 20h16',
+  key: 'M14 10a4 4 0 1 0-4 4l1.5-1.5H14V15h2.5v2.5H20V14zM8 8h.01',
+  out: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',
   camera: 'M3 7h12v10H3zM15 11l6-3v8l-6-3'
 };
 const icon = (name) =>
@@ -57,6 +67,7 @@ function switchTheme() {
   const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   store.set('theme', theme);
   setTheme(theme);
+  showThemeIcon();
   document.dispatchEvent(new Event('theme'));
 }
 
@@ -67,8 +78,8 @@ function switchFullScreen() {
 
 // ---------- Build the frame ----------
 const here = PAGES.find((page) => page.file === document.body.dataset.page);
-const pageLinks = () => PAGES.map((page) =>
-  `<a href="${page.file}"${page === here ? ' aria-current="page"' : ''}>${icon(page.icon)}<span>${page.name}</span></a>`).join('');
+const pageLinks = () => PAGES.filter((page) => !page.under).map((page) =>
+  `<a href="${page.file}"${page.only ? ` hidden data-only="${page.only}"` : ''}${page === here || page.file === here.under ? ' aria-current="page"' : ''}>${icon(page.icon)}<span>${page.name}</span></a>`).join('');
 
 document.querySelector('main').insertAdjacentHTML('beforebegin', `
   <header>
@@ -88,10 +99,10 @@ document.querySelector('main').insertAdjacentHTML('beforebegin', `
       <a class="state optional" href="arm.html"><i class="state-icon" id="arm-icon">${icon('arm')}</i>
         <span>Arm<b id="arm-text">No data</b></span></a>
       <div class="state optional hide-tablet"><i class="state-icon">${icon('user')}</i>
-        <span>User<b>Viewer</b></span></div>
+        <span id="user-type">User<b id="user-name">–</b></span></div>
       <div class="stop-zone">
-        <span>No arm control yet</span>
-        <button class="stop" disabled title="Works once the arm is linked. Use the power switch.">STOP</button>
+        <span id="stop-info"></span>
+        <button class="stop" id="stop" disabled>STOP</button>
       </div>
       <div class="state clock"><span>Date and time<b id="clock"></b></span></div>
     </div>
@@ -107,14 +118,30 @@ document.querySelector('main').insertAdjacentHTML('afterend', `
   <!-- Notification: covers the bottom navigation for a few seconds -->
   <div class="notification" id="notification" role="status" hidden></div>
 
+  <!-- Pop-ups: new alerts and tickets -->
+  <div class="popups" id="popups" role="alert"></div>
+
+  <!-- Phones: back to the top of a long page -->
+  <button class="to-top" id="to-top" aria-label="Back to the top" hidden>${icon('up')}</button>
+
   <!-- Main menu -->
   <dialog class="menu" id="menu" aria-label="Menu">
     <div class="menu-head"><b>Menu</b>
       <button class="icon-button" id="menu-close" aria-label="Close menu">${icon('close')}</button></div>
     <nav aria-label="Menu pages">${pageLinks()}</nav>
+    <h2>Your account</h2>
+    <p class="menu-user" id="menu-user"></p>
+    <div class="menu-list">
+      <button id="change-password">${icon('key')}<span>Change password</span></button>
+      <button id="alert-mails">${icon('mail')}<span>Alert emails</span></button>
+      <button id="log-out">${icon('out')}<span>Log out</span></button>
+    </div>
     <h2>Options</h2>
-    <div id="menu-options"></div>
-  </dialog>`);
+    <div class="menu-list" id="menu-options"></div>
+  </dialog>
+
+  <!-- Form window, used for every edit -->
+  <dialog class="form" id="form" aria-labelledby="form-title"></dialog>`);
 
 // Each option gets an icon in the panel and a text button in the menu
 function addOption(iconName, label, action) {
@@ -129,10 +156,37 @@ function addOption(iconName, label, action) {
   big.onclick = () => { byId('menu').close(); action(); };
   byId('option-panel').append(small);
   byId('menu-options').append(big);
+  return [small, big];
 }
-addOption('theme', 'Light or dark', switchTheme);
+const themeButtons = addOption('moon', 'Dark mode', switchTheme);
 addOption('full', 'Full screen', switchFullScreen);
 
+// Moon = go dark, sun = go light
+function showThemeIcon() {
+  const [name, label] = document.documentElement.dataset.theme === 'dark' ? ['sun', 'Light mode'] : ['moon', 'Dark mode'];
+  const [small, big] = themeButtons;
+  small.title = label;
+  small.setAttribute('aria-label', label);
+  small.innerHTML = icon(name);
+  big.innerHTML = icon(name) + `<span>${label}</span>`;
+}
+showThemeIcon();
+
+// ---------- Phones ----------
+// The height you can really see, without the address bar and the keyboard
+const screenView = window.visualViewport;
+if (screenView) {
+  const measure = () => {
+    if (screenView.scale < 1.01) document.documentElement.style.setProperty('--seen', screenView.height + 'px');   // not while zoomed in
+  };
+  measure();
+  screenView.addEventListener('resize', measure);
+}
+
+byId('to-top').onclick = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+addEventListener('scroll', () => { byId('to-top').hidden = scrollY < 300; }, { passive: true });
+
+// ---------- Menu ----------
 // Open and close the menu (a click outside closes it too)
 byId('menu-open').onclick = () => byId('menu').showModal();
 byId('menu-close').onclick = () => byId('menu').close();
@@ -140,16 +194,118 @@ byId('menu').onclick = (event) => { if (event.target === byId('menu')) byId('men
 
 // ---------- Notification ----------
 let hideTimer;
-function notify(level, text) {
+// level: ok, warning or alarm
+function notify(level, text, link = '') {
   const box = byId('notification');
-  if (level === 'warning' && !box.hidden && box.classList.contains('alarm')) return;   // an alarm stays on top
+  if (level !== 'alarm' && !box.hidden && box.classList.contains('alarm')) return;   // an alarm stays on top
   box.className = 'notification ' + level;
-  box.innerHTML = `${icon('bell')}<p>${text}</p><a href="alarms.html">Open alarms</a>
+  box.innerHTML = `${icon('bell')}<p>${text}</p>${link}
     <button class="icon-button" aria-label="Close message">${icon('close')}</button>`;
   box.querySelector('button').onclick = () => { box.hidden = true; };
   box.hidden = false;
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => { box.hidden = true; }, 8000);
+}
+
+// ---------- Pop-ups ----------
+// A red one stays until you close it, a yellow one goes after 12 seconds
+// Closed ones stay closed on the next pages too, unless it gets worse (until the tab is closed)
+const closedPopups = new Set();
+try { for (const key of JSON.parse(sessionStorage.getItem('closed')) ?? []) closedPopups.add(key); } catch { /* none */ }
+
+function popup({ id, level, title, text = '', buttons = '' }) {
+  const key = id + level;
+  if (closedPopups.has(key)) return;
+  document.querySelector(`[data-popup="${id}"]`)?.remove();
+  const card = document.createElement('div');
+  card.className = 'popup ' + level;
+  card.dataset.popup = id;
+  card.innerHTML = `${icon('bell')}<div><b>${title}</b><p>${text}</p><div class="buttons">${buttons}</div></div>
+    <button class="icon-button" aria-label="Close">${icon('close')}</button>`;
+  const close = () => {
+    card.remove();
+    closedPopups.add(key);
+    try { sessionStorage.setItem('closed', JSON.stringify([...closedPopups].slice(-100))); } catch { /* storage is blocked */ }
+  };
+  card.onclick = (event) => { if (event.target.closest('a, .icon-button')) close(); };
+  byId('popups').prepend(card);
+  while (byId('popups').children.length > 3) byId('popups').lastChild.remove();
+  if (level !== 'alarm') setTimeout(close, 12_000);
+}
+
+// ---------- Tabs of the Alarms pages ----------
+if (here.file === 'alarms.html' || here.under === 'alarms.html') {
+  document.querySelector('main').insertAdjacentHTML('afterbegin', `<nav class="tabs" aria-label="Alarms">${
+    [['alarms.html', 'Alerts now'], ['log.html', 'Alert log'], ['tickets.html', 'Repair tickets']].map(([file, name]) =>
+      `<a href="${file}"${file === here.file ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>`);
+}
+
+// ---------- Dates ----------
+const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+// "2026-12-24", some days ago
+function dayText(daysAgo = 0) {
+  const day = new Date();
+  day.setDate(day.getDate() - daysAgo);
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+}
+
+// ---------- Form window ----------
+// fields: { name, label, type, value, hint, options }  type: text, long, number, password, select, check, checks
+// save(values) sends them; an error is shown in the window
+function openForm({ title, text = '', fields = [], button = 'Save', save }) {
+  const box = byId('form');
+  const input = ({ name, label, type = 'text', value = '', options = {} }) => {
+    if (type === 'select') {
+      return `<select name="${name}">${Object.entries(options).map(([key, option]) =>
+        `<option value="${key}"${key === value ? ' selected' : ''}>${esc(option)}</option>`).join('')}</select>`;
+    }
+    if (type === 'long') return `<textarea name="${name}" rows="3">${esc(value)}</textarea>`;
+    const extra = type === 'number' ? ' step="any"' : type === 'password' ? ` autocomplete="${name === 'next' ? 'new-password' : 'current-password'}"` : ' autocomplete="off"';
+    return `<input name="${name}" type="${type}" value="${esc(value ?? '')}"${extra}>`;
+  };
+  const row = (field) => {
+    if (field.type === 'check') return `<label class="tick"><input type="checkbox" name="${field.name}"${field.value ? ' checked' : ''}> ${field.label}</label>`;
+    if (field.type === 'checks') {
+      return `<fieldset data-field="${field.name}"><legend>${field.label}</legend>${Object.entries(field.options).map(([key, option]) =>
+        `<label class="tick"><input type="checkbox" name="${field.name}" value="${key}"${field.value.includes(key) ? ' checked' : ''}> ${option}</label>`).join('')}</fieldset>`;
+    }
+    return `<label class="field${field.half ? ' half' : ''}">${field.label}${input(field)}${field.hint ? `<small>${field.hint}</small>` : ''}</label>`;
+  };
+
+  box.innerHTML = `<form><h2 id="form-title">${title}</h2>
+    <div class="form-body" tabindex="-1">${text ? `<p class="note">${text}</p>` : ''}
+      <div class="fields">${fields.map(row).join('')}</div></div>
+    <p class="form-error" role="alert"></p>
+    <div class="buttons"><button class="button">${button}</button>
+      <button class="pick" type="button" id="form-cancel">${save ? 'Cancel' : 'Close'}</button></div></form>`;
+  const form = box.querySelector('form');
+  if (!save) form.querySelector('.button').hidden = true;
+  byId('form-cancel').onclick = () => box.close();
+
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const values = {};
+    for (const { name, type } of fields) {
+      const item = form.elements[name];
+      values[name] = type === 'check' ? item.checked
+        : type === 'checks' ? [...form.querySelectorAll(`[name="${name}"]:checked`)].map((box) => box.value)
+        : type === 'number' ? (item.value === '' ? null : Number(item.value)) : item.value;
+    }
+    const submit = form.querySelector('.button');
+    submit.disabled = true;
+    try {
+      const done = await save(values);
+      if (done !== 'keep open') box.close();
+    } catch (err) {
+      box.querySelector('.form-error').textContent = err.message;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  if (!box.open) box.showModal();
+  // Computers start in the first field. Phones don't, or the keyboard would cover the form.
+  if (matchMedia('(pointer: fine)').matches) form.querySelector('.fields input, .fields select, .fields textarea, .button:not([hidden]), #form-cancel').focus();
+  return form;
 }
 
 // ---------- Clock ----------

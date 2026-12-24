@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Accounts - ServoSphere</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body data-page="users.html">
+
+  <!-- The title bar, status bar, menu and navigation come from shell.js -->
+  <main class="rows">
+
+    <!-- ACCOUNTS: admin only -->
+    <section class="box">
+      <div class="box-head"><h2>Accounts</h2><button class="button" id="add-user">Add account</button></div>
+      <p id="not-admin" hidden>Only the admin can manage accounts.</p>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Name</th><th>Type</th><th>State</th><th class="hide-phone">Alerts</th><th class="hide-phone">Last login</th><th></th></tr></thead>
+          <tbody id="user-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TYPES: who may do what -->
+    <section class="box">
+      <div class="box-head"><h2>Account types</h2><p class="note">Click a mark to change it for everyone of that type. A custom account has its own permissions.</p></div>
+      <div class="table-box">
+        <table class="matrix">
+          <thead id="type-head"></thead>
+          <tbody id="type-rows"></tbody>
+        </table>
+      </div>
+      <div class="save-bar" id="type-bar" hidden>
+        <button class="button" id="type-save">Save</button>
+        <button class="pick" id="type-undo">Undo</button>
+        <span id="type-count" role="status"></span>
+      </div>
+      <p class="note"><button class="pick" id="type-defaults" hidden>Back to the original types</button></p>
+    </section>
+
+  </main>
+
+  <!-- Shared scripts: names and limits, page frame, live data -->
+  <script src="sensors.js?v=4"></script>
+  <script src="shell.js?v=4"></script>
+  <script src="live.js?v=4"></script>
+
+  <!-- Page script -->
+  <script>
+    let data = { users: [], roles: {}, permissions: {}, defaults: {} };
+    let draft = {};                              // type -> its permissions, not saved yet
+
+    async function load() {
+      data = await api('GET', '/users');
+      const { users, roles, permissions } = data;
+      showTypes();
+
+      setHtml('user-rows', users.map((user) => {
+        const [style, state] = !user.active ? ['none', 'Off'] : user.must_change ? ['warning', 'Must pick a password'] : ['ok', 'On'];
+        const details = user.role === 'custom' ? user.permissions.map((p) => permissions[p]).join(', ') || 'Look only' : '';
+        return `<tr><td>${esc(user.username)}</td>
+          <td>${roles[user.role].name}${details ? `<br><span class="note">${details}</span>` : ''}</td>
+          <td><span class="status ${style}">${state}</span></td>
+          <td class="hide-phone">${user.role === 'admin' || user.popup ? 'Pop-up' : 'No pop-up'}, ${user.role !== 'admin' && !user.mail ? 'no email' : user.email ? esc(user.email) : 'email not set'}</td>
+          <td class="hide-phone">${user.last_login ? dateText(user.last_login) + ' ' + timeText(user.last_login).slice(0, 5) : 'Never'}</td>
+          <td>${user.role === 'admin' ? '<span class="note">That\'s you</span>' : `<div class="buttons">
+            <button class="pick" data-do="edit" data-id="${user.id}">Edit</button>
+            <button class="pick" data-do="password" data-id="${user.id}">New password</button>
+            <button class="pick" data-do="remove" data-id="${user.id}">Delete</button></div>`}</td></tr>`;
+      }).join(''));
+    }
+
+    // ---------- Account types: click a mark, then save ----------
+    const same = (a, b) => a.length === b.length && a.every((key) => b.includes(key));
+    const nowOf = (type) => draft[type] ?? data.roles[type].permissions;
+
+    function showTypes() {
+      const { roles, permissions, defaults } = data;
+      const types = Object.keys(roles).filter((type) => roles[type].permissions);
+      const mark = (yes) => (yes ? '<b class="yes">Yes</b>' : '<span class="note">–</span>');
+      const cell = (type, key, text) => {
+        const yes = key === 'see' || nowOf(type).includes(key);
+        if (!defaults[type] || !permissions[key]) return `<td>${mark(yes)}</td>`;      // the admin, and what can't be given away
+        const changed = yes !== roles[type].permissions.includes(key);
+        return `<td><button class="mark${changed ? ' changed' : ''}" role="checkbox" aria-checked="${yes}"
+          aria-label="${roles[type].name}: ${text}" data-type="${type}" data-key="${key}">${mark(yes)}</button></td>`;
+      };
+      setHtml('type-head', `<tr><th>May do</th>${types.map((type) => `<th>${roles[type].name}</th>`).join('')}</tr>`);
+      setHtml('type-rows', [['see', 'See all data'], ...Object.entries(permissions), ['users.manage', 'Manage accounts']].map(([key, text]) =>
+        `<tr><td>${text}</td>${types.map((type) => cell(type, key, text)).join('')}</tr>`).join(''));
+
+      const count = document.querySelectorAll('.mark.changed').length;
+      byId('type-bar').hidden = !count;
+      byId('type-count').textContent = `${count} ${count === 1 ? 'change' : 'changes'}, not saved (${Object.keys(draft).map((type) => roles[type].name).join(', ')})`;
+      byId('type-defaults').hidden = Object.keys(defaults).every((type) => same(nowOf(type), defaults[type]));
+    }
+
+    byId('type-rows').onclick = (event) => {
+      const button = event.target.closest('.mark');
+      if (!button) return;
+      const { type, key } = button.dataset;
+      const now = nowOf(type);
+      let next = now.includes(key) ? now.filter((p) => p !== key) : [...now, key];
+      if (next.includes('arm.move') && !next.includes('arm.stop')) {
+        if (key === 'arm.stop') return notify('warning', 'Who moves the arm can always press STOP.');
+        next.push('arm.stop');
+      }
+      if (same(next, data.roles[type].permissions)) delete draft[type]; else draft[type] = next;
+      showTypes();
+      document.querySelector(`.mark[data-type="${type}"][data-key="${key}"]`).focus();
+    };
+    byId('type-undo').onclick = () => { draft = {}; showTypes(); };
+    byId('type-defaults').onclick = () => {
+      draft = {};
+      for (const [type, list] of Object.entries(data.defaults)) if (!same(list, data.roles[type].permissions)) draft[type] = [...list];
+      showTypes();
+      if (Object.keys(draft).length) notify('ok', 'Press Save to use the original types again.');
+    };
+    byId('type-save').onclick = () => attempt(async () => {
+      byId('type-save').disabled = true;
+      try {
+        await api('PUT', '/users/types', draft);
+        draft = {};
+        await load();
+        notify('ok', 'Saved. It works right away.');
+      } finally {
+        byId('type-save').disabled = false;
+      }
+    });
+
+    // Type + permissions. The ticks only show for a custom account.
+    function typeFields(user = { role: 'viewer', permissions: [] }) {
+      const names = Object.fromEntries(Object.entries(data.roles).filter(([key]) => key !== 'admin').map(([key, role]) => [key, role.name]));
+      return [
+        { name: 'role', label: 'Type', type: 'select', options: names, value: user.role },
+        { name: 'permissions', label: 'May do', type: 'checks', options: data.permissions, value: user.permissions }
+      ];
+    }
+    // The admin decides which alerts an account may get
+    const alertFields = (user = { popup: true, mail: true }) => [
+      { name: 'popup', label: 'Gets pop-up alerts on the site', type: 'check', value: user.popup },
+      { name: 'mail', label: 'May get alerts by email', type: 'check', value: user.mail }
+    ];
+    function showTicks(form) {
+      const update = () => { form.querySelector('fieldset').hidden = form.elements.role.value !== 'custom'; };
+      form.elements.role.onchange = update;
+      update();
+    }
+
+    // The password is only shown here, once
+    const showPassword = ({ username, password }) => openForm({
+      title: 'First password',
+      text: `Give this to <b>${esc(username)}</b>. You won't see it again. They choose their own at the first login.
+        <code class="password">${password}</code>`
+    });
+
+    byId('add-user').onclick = () => showTicks(openForm({
+      title: 'Add account', button: 'Add account',
+      fields: [{ name: 'username', label: 'Name', hint: 'Letters, numbers, dots and dashes' }, ...typeFields(), ...alertFields()],
+      save: async (values) => {
+        const added = await api('POST', '/users', values);
+        await load();
+        showPassword(added);
+        return 'keep open';
+      }
+    }));
+
+    const ACTIONS = {
+      edit: (user) => showTicks(openForm({
+        title: `Edit ${esc(user.username)}`,
+        fields: [...typeFields(user), ...alertFields(user), { name: 'active', label: 'Account is on', type: 'check', value: user.active }],
+        save: async (values) => { await api('PATCH', '/users/' + user.id, values); await load(); notify('ok', 'Saved.'); }
+      })),
+      password: (user) => openForm({
+        title: `New password for ${esc(user.username)}?`, text: 'The old password stops working and their devices are logged out.', button: 'Make password',
+        save: async () => { const made = await api('POST', `/users/${user.id}/password`); await load(); showPassword(made); return 'keep open'; }
+      }),
+      remove: (user) => openForm({
+        title: `Delete ${esc(user.username)}?`, text: 'This can\'t be undone. Their actions stay in the log. To block someone for a while, edit the account and switch it off.', button: 'Delete account',
+        save: async () => { await api('DELETE', '/users/' + user.id); await load(); }
+      })
+    };
+    byId('user-rows').onclick = (event) => {
+      const { do: action, id } = event.target.dataset;
+      if (action) ACTIONS[action](data.users.find((user) => user.id === id));
+    };
+
+    document.addEventListener('settings', () => {
+      byId('add-user').hidden = !can('users.manage');
+      byId('not-admin').hidden = can('users.manage');
+      if (can('users.manage')) attempt(load);
+    });
+  </script>
+
+</body>
+</html>

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-page="index.html" data-history>
 
@@ -108,33 +108,30 @@
 
   </main>
 
-  <!-- Shared scripts: sensor limits, page frame, live data -->
-  <script src="sensors.js"></script>
-  <script src="shell.js"></script>
-  <script src="live.js"></script>
+  <!-- Shared scripts: names and limits, page frame, live data -->
+  <script src="sensors.js?v=4"></script>
+  <script src="shell.js?v=4"></script>
+  <script src="live.js?v=4"></script>
 
   <!-- Page script -->
   <script>
-    const MOTORS = ['Base', 'Shoulder', 'Elbow', 'Wrist pitch', 'Wrist roll', 'Gripper'];
     const STATE_STYLE = { online: 'ok', warning: 'warning', offline: 'alarm', unknown: 'none' };
     const ZONE_TEXT = { ok: 'Safe', warning: 'Warning', alarm: 'Alarm', none: 'No data' };
     const label = (style, text) => `<span class="status ${style}">${text}</span>`;
 
     // ok / warning / alarm / none
-    function zoneOf(name) {
-      const value = current(name);
-      return value === null ? 'none' : limitHit(name, value)?.level ?? 'ok';
-    }
+    const zoneOf = (name) => (current(name) === null ? 'none' : zoneFor(name, current(name)));
 
-    // ---------- Build the gauges once ----------
+    // ---------- Gauges and motors: again when names or limits change ----------
     // Reading -> 0-10 on the gauge
     const toScale = (name, value) => (value - SENSORS[name].min) / (SENSORS[name].max - SENSORS[name].min) * 10;
 
-    byId('gauges').innerHTML = Object.entries(SENSORS).map(([name, s]) => {
-      const at = (limit, other) => (limit === null ? other : toScale(name, limit));
+    document.addEventListener('settings', () => {
+    setHtml('gauges', Object.entries(SENSORS).map(([name, s]) => {
+      const at = (limit, other) => (limit === null ? other : Math.min(10, Math.max(0, toScale(name, limit))));
       return `
       <div class="card" id="${name}-card">
-        <h3>${s.label}</h3>
+        <h3>${sensorName(name)}</h3>
         <div class="gauge" id="${name}-gauge" style="--lo-danger:${at(s.alarm[0], 0)};--lo-warn:${at(s.warn[0], 0)};--hi-warn:${at(s.warn[1], 10)};--hi-danger:${at(s.alarm[1], 10)}">
           <div class="ring"></div>
           <div class="needle"></div>
@@ -144,25 +141,27 @@
         </div>
         <span id="${name}-zone"></span>
       </div>`;
-    }).join('');
+    }).join(''));
 
-    byId('motors').innerHTML = MOTORS.map((name, i) => `
+    setHtml('motors', Object.entries(JOINTS).map(([n, name]) => `
       <div class="card">
-        <h3>${i + 1} · ${name}</h3>
+        <h3>${n} · ${esc(name)}</h3>
         <dl class="pairs">
-          <div><dt>${name === 'Gripper' ? 'Grip' : 'Angle'}</dt><dd>–</dd></div>
+          <div><dt>${n === '6' ? 'Grip' : 'Angle'}</dt><dd>–</dd></div>
           <div><dt>Current</dt><dd>–</dd></div>
         </dl>
-      </div>`).join('');
+      </div>`).join(''));
+    });
 
     // ---------- Draw ----------
     function drawSummary() {
       const { text, style, alarms, warnings } = systemState();
       const online = Object.values(live.nodes).filter((state) => state === 'online').length;
-      const first = allAlarms().find((entry) => entry.condition === 'active' && entry.level === style);
+      const first = activeAlarms().find((entry) => entry.level === style);
       const reason = {
         'Connecting': 'Connecting to the server.',
         'No connection': 'The page can\'t reach the server. It keeps trying.',
+        'Stopped': 'STOP was pressed. The arm can\'t move until it is released.',
         'No data': 'The server works, but no sensor is sending.',
         'Normal': 'All readings are inside their limits.'
       }[text] ?? (first ? alarmTitle(first) + '.' : '');
@@ -181,7 +180,7 @@
         <div class="card box"><div class="box-head"><h2>${name}</h2>${label(style, text)}</div>
           <dl class="pairs">${pairs.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div>`;
       const node = (key, link, job) =>
-        card(NODES[key], STATE_STYLE[live.nodes[key]], capital(live.nodes[key]), [['Last pulse', pulse(key)], ['Link', link], ['Job', job]]);
+        card(nodeName(key), STATE_STYLE[live.nodes[key]], capital(live.nodes[key]), [['Last pulse', pulse(key)], ['Link', link], ['Job', job]]);
 
       setHtml('devices',
         node('gateway', 'Wi-Fi', 'Sends all data') +
@@ -214,7 +213,7 @@
     function drawSensors() {
       const rows = Object.entries(SENSORS).map(([name, s]) => {
         const value = current(name), zone = zoneOf(name);
-        return `<tr><td>${s.label} <span class="note">${s.part}</span></td>
+        return `<tr><td>${sensorName(name)} <span class="note">${s.part}</span></td>
           <td class="number">${value === null ? '–' : withUnit(name, value)}</td>
           <td>${label(zone, ZONE_TEXT[zone])}</td><td class="hide-phone">${limitText(name, 'warn')}</td></tr>`;
       });
@@ -227,7 +226,7 @@
     }
 
     function drawAlarms() {
-      const active = allAlarms().filter((entry) => entry.condition === 'active');
+      const active = activeAlarms();
       setHtml('active-alarms', active.map((entry) => `
         <div class="alarm-line ${entry.level}">
           <div><b>${alarmTitle(entry)}</b>
