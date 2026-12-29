@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { alarmMessage, alarmRoutes, checkAlarms, flushAlarms, limitHit, loadAlarms, onAlert } from './alarms.js';
 import { armMessage, armRoutes, checkControl, link, onAnswer } from './arm.js';
 import { authRoutes, live as sessionsOf, needLogin, onlyThisSite, readSession, sameSite, userOf } from './auth.js';
+import { cameraMessage, cameraRoutes, cameraUpload, closeWatchers, pictures } from './camera.js';
 import { getHistory, saveReading, closeDb } from './db.js';
 import { Refused } from './errors.js';
 import { details, notesRoutes } from './notes.js';
@@ -15,7 +16,8 @@ import { mailAlerts, mailRoutes } from './mail.js';
 import { can } from './permissions.js';
 import { parsePulse, parseReading, parseStatus } from './readings.js';
 import { loadSettings, onChange, settingsRoutes } from './settings.js';
-import { around, countAlerts, loadRules, ticketRoutes } from './tickets.js';
+import { loadOptions } from './areas.js';
+import { around, countAlerts, ticketRoutes } from './tickets.js';
 import { countUptime, loadUptime, saveUptime, uptimeRoutes } from './uptime.js';
 import { loadRoles, userRoutes } from './users.js';
 
@@ -26,13 +28,14 @@ const MAX_VIEWERS = 200;
 
 await loadSettings();
 await loadRoles();
-await loadRules();
+await loadOptions();
 await loadUptime();
 await loadAlarms();
 
 // ---------- Web API ----------
 const app = express();
 app.set('trust proxy', 'loopback');              // nginx runs on the same server
+app.use('/api/camera', cameraUpload);            // the ESP32-CAM has its own key, no login
 app.use('/api', helmet(), onlyThisSite, express.json({ limit: '20kb' }), readSession);
 app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
@@ -48,6 +51,7 @@ app.use('/api/mail', mailRoutes);
 app.use('/api/uptime', uptimeRoutes);
 app.use('/api/export', exportRoutes);
 app.use('/api/arm', armRoutes);
+app.use('/api/camera', cameraRoutes);
 app.use('/api', notesRoutes);
 
 // Last 24 hours, one row per 15 minutes
@@ -138,6 +142,7 @@ wss.on('connection', (viewer) => {
   viewer.send(JSON.stringify(statusMessage()));
   viewer.send(JSON.stringify(alarmMessage()));
   viewer.send(JSON.stringify(armMessage()));
+  if (cameraMessage()) viewer.send(JSON.stringify(cameraMessage()));
   for (const node in pulses) viewer.send(JSON.stringify(pulseMessage(node)));
   for (const message of lastReadings.values()) {
     if (Date.now() - message.ts < FRESH_MS) viewer.send(JSON.stringify(message));
@@ -224,6 +229,7 @@ link.publish = async (topic, data) => {
 };
 link.armOnline = () => statusMessage().nodes.motors === 'online';
 link.broadcast = broadcast;
+pictures.broadcast = broadcast;
 onChange.run = () => broadcast({ type: 'settings' });
 
 // ---------- New alerts: mails and tickets ----------
@@ -279,6 +285,7 @@ async function stop() {
   clearInterval(everySecond);
   clearInterval(everyMinute);
   for (const viewer of wss.clients) viewer.terminate();
+  closeWatchers();
   server.close();
   await client.endAsync();
   await saveUptime();

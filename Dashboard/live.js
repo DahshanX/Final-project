@@ -10,6 +10,7 @@ const live = {
   values: {},                                    // sensor -> { value, at }
   motor: null,                                   // { value, at }
   lastReading: null,
+  camera: null,                                  // time of the last picture
   history: null,                                 // 15-minute averages of the last 24 h
   alarms: [],                                    // newest first
   arm: { control: null, stopped: false, last: null }
@@ -24,6 +25,7 @@ const can = (permission) => me?.permissions.includes(permission) ?? false;
 const fresh = (item) => (item && Date.now() - item.at < OLD_MS ? item.value : null);
 const current = (name) => fresh(live.values[name]);
 const motorState = () => fresh(live.motor);
+const cameraOnline = () => live.connected && live.camera !== null && Date.now() - live.camera < OLD_MS;
 const armOnline = () => live.connected && live.nodes.motors === 'online';
 const isLate = (node) => !live.pulses[node] || Date.now() - live.pulses[node] >= LATE_MS;
 
@@ -103,7 +105,8 @@ function useAlarms(alarms) {
   live.alarms = alarms;
   const open = activeAlarms();
   const isNew = open.filter((alarm) => !alarm.ackedBy && known?.get(alarm.id) !== alarm.level);
-  if (me.popup) for (const alarm of isNew.sort((a, b) => (a.level === 'alarm') - (b.level === 'alarm')).slice(-3)) showAlarm(alarm);
+  const mine = isNew.filter((alarm) => me.alerts.includes(alarm.key) || (alarm.level === 'alarm' && me.everyone.includes(alarm.key)));
+  if (me.popup) for (const alarm of mine.sort((a, b) => (a.level === 'alarm') - (b.level === 'alarm')).slice(-3)) showAlarm(alarm);
   for (const alarm of alarms) if (alarm.ackedBy) document.querySelector(`[data-popup="${alarm.id}"]`)?.remove();
   known = new Map(alarms.map((alarm) => [alarm.id, alarm.level]));
 }
@@ -197,7 +200,9 @@ byId('alert-mails').onclick = () => attempt(async () => {
     return;
   }
   openForm({
-    title: 'Alert emails', text: 'You also get the repair tickets that belong to your account type.',
+    title: 'Alert emails', text: `You get alerts about: <b>${now.about.map(esc).join(', ') || 'nothing yet'}</b>.${
+      now.everyone.length ? ` Red alarms for everyone: <b>${now.everyone.map(esc).join(', ')}</b>.` : ''} ${
+      me.role === 'admin' ? '' : 'The admin chooses these.'}`,
     fields: [
       { name: 'email', label: 'Send to', type: 'email', value: now.email ?? '', hint: 'A new address gets a code first. Leave empty to remove it.' },
       { name: 'level', label: 'Send me', type: 'select', value: now.level, options: { warning: 'Yellow warnings and red alarms', alarm: 'Only red alarms', off: 'Nothing' } }
@@ -264,8 +269,9 @@ function connectLive() {
     if (message.type === 'pulse') live.pulses[message.node] = Date.now() - message.age;
     if (message.type === 'alarms') useAlarms(message.alarms);
     if (message.type === 'arm') live.arm = message;
+    if (message.type === 'camera') live.camera = Date.now() - message.age;
     if (message.type === 'tickets') useTicket(message.added);
-    if (message.type === 'settings') attempt(loadSettings);
+    if (message.type === 'settings') attempt(async () => { me = await api('GET', '/me'); await loadSettings(); });
     if (message.type === 'reading') {
       const at = live.lastReading = Date.now();
       const { motor, ...values } = message.values;

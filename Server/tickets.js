@@ -1,31 +1,14 @@
 // Repair tickets. Several alerts about one area in a short time open a ticket for the right people.
 import express from 'express';
 import { alarmById } from './alarms.js';
+import { AREAS, areaOf, rules, saveRules, TYPES } from './areas.js';
 import { need } from './auth.js';
 import { db, log } from './db.js';
 import { Refused } from './errors.js';
 import { mailTicket } from './mail.js';
 import { can, ROLES } from './permissions.js';
+import { onChange } from './settings.js';
 import { alertTitle } from './texts.js';
-
-// Which alerts belong together, and which account types know about them
-export const AREAS = {
-  air: { name: 'Gas and air', keys: ['gas', 'air'], types: ['safety'] },
-  climate: { name: 'Temperature and humidity', keys: ['temp', 'hum'], types: ['safety', 'technician'] },
-  power: { name: 'Power and motors', keys: ['volt', 'curr', 'motor'], types: ['engineer', 'technician'] },
-  devices: { name: 'Devices and network', keys: ['gateway', 'sensor', 'motors'], types: ['technician'] }
-};
-const areaOf = (key) => Object.keys(AREAS).find((area) => AREAS[area].keys.includes(key));
-const TYPES = Object.keys(ROLES).filter((role) => role !== 'admin');      // the admin always gets them
-
-let rules = {
-  count: 3, minutes: 10,
-  types: Object.fromEntries(Object.entries(AREAS).map(([area, { types }]) => [area, types]))
-};
-export async function loadRules() {
-  const { rows: [row] } = await db.query("SELECT value FROM options WHERE key = 'tickets'");
-  if (row) rules = { ...rules, ...row.value };
-}
 
 // Set by index.js
 export const around = { readings: () => ({}), broadcast: () => {} };
@@ -131,9 +114,8 @@ ticketRoutes.put('/rules', need('users.manage'), async (req, res) => {
     if (!Array.isArray(list) || !list.every((type) => TYPES.includes(type))) throw new Refused(400, 'Unknown account type');
     next[area] = [...new Set(list)];
   }
-  const value = { count, minutes, types: next };
-  await db.query("INSERT INTO options (key, value) VALUES ('tickets', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [value]);
-  rules = value;
+  await saveRules({ count, minutes, types: next });
+  onChange.run();                                 // the open pages ask again who gets what
   around.broadcast({ type: 'tickets' });
   await log(req.user, 'changed ticket rules', { alerts: count, minutes });
   res.json({ ok: true });

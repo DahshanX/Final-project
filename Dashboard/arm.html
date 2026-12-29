@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-page="arm.html">
 
@@ -17,14 +17,17 @@
     <!-- LEFT: camera, joints, gripper -->
     <div class="stack">
 
-      <!-- CAMERA: later put <img src="camera-link" alt="Live camera"> in camera-view -->
+      <!-- CAMERA: live pictures from the ESP32-CAM -->
       <section class="box">
-        <div class="box-head"><h2>Camera</h2><span class="status none">Not connected</span></div>
+        <div class="box-head"><h2>Camera</h2><span id="camera-link"><span class="status none">Not connected</span></span></div>
         <div class="camera">
-          <div class="camera-bar"><span>ESP32-CAM</span><span>No picture</span></div>
+          <div class="camera-bar"><span>ESP32-CAM</span><span id="camera-age">No picture</span></div>
           <div class="camera-view">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3"/></svg>
-            <p>No camera connected yet</p>
+            <img id="camera-picture" alt="Live camera" hidden>
+            <div id="camera-empty">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3"/></svg>
+              <p>The camera is offline</p>
+            </div>
           </div>
           <div class="camera-bar"><span>Arm: <span id="camera-arm">No data</span></span><span>Gripper: no data</span></div>
         </div>
@@ -96,9 +99,9 @@
   </main>
 
   <!-- Shared scripts: names and limits, page frame, live data -->
-  <script src="sensors.js?v=4"></script>
-  <script src="shell.js?v=4"></script>
-  <script src="live.js?v=4"></script>
+  <script src="sensors.js?v=6"></script>
+  <script src="shell.js?v=6"></script>
+  <script src="live.js?v=6"></script>
 
   <!-- Page script: the values we already get -->
   <script>
@@ -146,8 +149,33 @@
         <div><dt>Answer from the arm</dt><dd>${last ? ANSWERS[last.result] : '–'}</dd></div>`);
     }
 
+    // The live view is only open while the camera sends pictures and this page is visible,
+    // because the camera sends much more data while somebody watches
+    const picture = byId('camera-picture');
+    let tryAgainAt = 0;
+    function closePicture() {
+      picture.removeAttribute('src');
+      picture.hidden = true;
+      byId('camera-empty').hidden = false;
+    }
+    picture.onerror = () => { closePicture(); tryAgainAt = Date.now() + 3000; };
+    addEventListener('pagehide', closePicture);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) closePicture(); else drawCamera(); });
+    function drawCamera() {
+      const online = cameraOnline();
+      if (online && !document.hidden && !picture.hasAttribute('src') && Date.now() >= tryAgainAt) {
+        picture.src = '/api/camera/live?' + Date.now();
+        picture.hidden = false;
+        byId('camera-empty').hidden = true;
+      }
+      if (!online && picture.hasAttribute('src')) closePicture();
+      setHtml('camera-link', `<span class="status ${online ? 'ok' : 'none'}">${online ? 'Live' : 'Offline'}</span>`);
+      byId('camera-age').textContent = live.camera ? 'Last picture: ' + ageText(Date.now() - live.camera) : 'No picture';
+    }
+
     document.addEventListener('live', () => {
       drawControls();
+      drawCamera();
       const volt = current('volt'), curr = current('curr'), motor = motorState();
       byId('servo-voltage').textContent = volt === null ? '–' : withUnit('volt', volt);
       byId('total-current').textContent = curr === null ? '–' : withUnit('curr', curr);

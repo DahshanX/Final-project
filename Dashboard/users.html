@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-page="users.html">
 
@@ -20,10 +20,17 @@
       <p id="not-admin" hidden>Only the admin can manage accounts.</p>
       <div class="table-box">
         <table>
-          <thead><tr><th>Name</th><th>Type</th><th>State</th><th class="hide-phone">Alerts</th><th class="hide-phone">Last login</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Type</th><th>State</th><th class="hide-phone">Gets alerts about</th><th class="hide-phone">Last login</th><th></th></tr></thead>
           <tbody id="user-rows"></tbody>
         </table>
       </div>
+    </section>
+
+    <!-- RED ALARMS FOR EVERYONE -->
+    <section class="box">
+      <div class="box-head"><h2>Red alarms for everyone</h2><button class="pick" id="edit-everyone" data-only="users.manage" hidden>Edit</button></div>
+      <p id="everyone"></p>
+      <p class="note">These reach every account, also without a tick for that sensor. Choose the alerts of one person with Edit in the list above.</p>
     </section>
 
     <!-- TYPES: who may do what -->
@@ -46,19 +53,30 @@
   </main>
 
   <!-- Shared scripts: names and limits, page frame, live data -->
-  <script src="sensors.js?v=4"></script>
-  <script src="shell.js?v=4"></script>
-  <script src="live.js?v=4"></script>
+  <script src="sensors.js?v=6"></script>
+  <script src="shell.js?v=6"></script>
+  <script src="live.js?v=6"></script>
 
   <!-- Page script -->
   <script>
     let data = { users: [], roles: {}, permissions: {}, defaults: {} };
     let draft = {};                              // type -> its permissions, not saved yet
 
+    // "Gas, Air quality" and how they are sent
+    function alertText(user) {
+      const isAdmin = user.role === 'admin';
+      const list = isAdmin ? null : user.alerts ?? data.typeAlerts[user.role];
+      const level = { warning: 'yellow and red', alarm: 'only red', off: 'off' }[user.mail_level];
+      const mail = !isAdmin && !user.mail ? 'no email' : user.email ? `${esc(user.email)} (${level})` : 'email not set';
+      return `${isAdmin ? 'Everything' : list.map((key) => esc(data.alertNames[key])).join(', ') || 'Nothing'}<br>
+        <span class="note">${isAdmin || user.popup ? 'Pop-up' : 'No pop-up'}, ${mail}</span>`;
+    }
+
     async function load() {
       data = await api('GET', '/users');
       const { users, roles, permissions } = data;
       showTypes();
+      byId('everyone').textContent = data.everyone.map((key) => data.alertNames[key]).join(', ') || 'None';
 
       setHtml('user-rows', users.map((user) => {
         const [style, state] = !user.active ? ['none', 'Off'] : user.must_change ? ['warning', 'Must pick a password'] : ['ok', 'On'];
@@ -66,7 +84,7 @@
         return `<tr><td>${esc(user.username)}</td>
           <td>${roles[user.role].name}${details ? `<br><span class="note">${details}</span>` : ''}</td>
           <td><span class="status ${style}">${state}</span></td>
-          <td class="hide-phone">${user.role === 'admin' || user.popup ? 'Pop-up' : 'No pop-up'}, ${user.role !== 'admin' && !user.mail ? 'no email' : user.email ? esc(user.email) : 'email not set'}</td>
+          <td class="hide-phone">${alertText(user)}</td>
           <td class="hide-phone">${user.last_login ? dateText(user.last_login) + ' ' + timeText(user.last_login).slice(0, 5) : 'Never'}</td>
           <td>${user.role === 'admin' ? '<span class="note">That\'s you</span>' : `<div class="buttons">
             <button class="pick" data-do="edit" data-id="${user.id}">Edit</button>
@@ -141,14 +159,23 @@
         { name: 'permissions', label: 'May do', type: 'checks', options: data.permissions, value: user.permissions }
       ];
     }
-    // The admin decides which alerts an account may get
-    const alertFields = (user = { popup: true, mail: true }) => [
-      { name: 'popup', label: 'Gets pop-up alerts on the site', type: 'check', value: user.popup },
-      { name: 'mail', label: 'May get alerts by email', type: 'check', value: user.mail }
+    // The admin decides which alerts an account gets, and how
+    const alertFields = (user = { role: 'viewer', popup: true, mail: true, email: '', mail_level: 'alarm', alerts: null }) => [
+      { name: 'alerts', label: 'Gets alerts about', type: 'checks', options: Object.fromEntries(Object.entries(data.alertNames).map(([key, name]) => [key, esc(name)])),
+        value: user.alerts ?? data.typeAlerts[user.role] },
+      { name: 'popup', label: 'Pop-ups on the site', type: 'check', value: user.popup },
+      { name: 'mail', label: 'Emails allowed', type: 'check', value: user.mail },
+      { name: 'email', label: 'Email address', type: 'email', value: user.email ?? '', hint: 'Leave empty to let them set it themselves' },
+      { name: 'mail_level', label: 'Emails for', type: 'select', value: user.mail_level, options: { warning: 'Yellow warnings and red alarms', alarm: 'Only red alarms', off: 'Nothing' } }
     ];
     function showTicks(form) {
-      const update = () => { form.querySelector('fieldset').hidden = form.elements.role.value !== 'custom'; };
-      form.elements.role.onchange = update;
+      const update = () => { form.querySelector('[data-field=permissions]').hidden = form.elements.role.value !== 'custom'; };
+      form.elements.role.onchange = () => {
+        update();
+        // Another type: tick the alerts that fit it
+        const fitting = data.typeAlerts[form.elements.role.value];
+        for (const tick of form.querySelectorAll('[name=alerts]')) tick.checked = fitting.includes(tick.value);
+      };
       update();
     }
 
@@ -157,6 +184,12 @@
       title: 'First password',
       text: `Give this to <b>${esc(username)}</b>. You won't see it again. They choose their own at the first login.
         <code class="password">${password}</code>`
+    });
+
+    byId('edit-everyone').onclick = () => openForm({
+      title: 'Red alarms for everyone', text: 'Ticked ones reach every account when they turn red.',
+      fields: [{ name: 'alerts', label: 'Red alarms', type: 'checks', options: Object.fromEntries(Object.entries(data.alertNames).map(([key, name]) => [key, esc(name)])), value: data.everyone }],
+      save: async (values) => { await api('PUT', '/users/everyone', values); await load(); notify('ok', 'Saved.'); }
     });
 
     byId('add-user').onclick = () => showTicks(openForm({

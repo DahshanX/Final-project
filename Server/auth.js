@@ -5,6 +5,7 @@ import connectPgSimple from 'connect-pg-simple';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import session from 'express-session';
+import { alertsOf, everyone } from './areas.js';
 import { db, log } from './db.js';
 import { Refused } from './errors.js';
 import { can, PERMISSIONS, permissionsOf, ROLES } from './permissions.js';
@@ -78,6 +79,8 @@ const describe = (user) => ({
   type: ROLES[user.role].name,
   mustChange: user.must_change,
   popup: user.popup,
+  alerts: alertsOf(user),                         // which ones show a pop-up
+  everyone,                                       // red ones that everybody gets
   permissions: permissionsOf(user),
   allowed: permissionsOf(user).map((key) => PERMISSIONS[key] ?? 'Manage accounts')
 });

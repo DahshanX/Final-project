@@ -156,8 +156,8 @@ The gateway turns each of these into the matching CAN message (section 3).
 ## 5. Camera (ESP32-CAM → server, no MQTT)
 
 - The ESP32-CAM sends a JPEG with **HTTPS POST** to `/api/camera/frame`, using a device token in the header.
-- **Live view:** about 2–5 frames per second. The server keeps only the newest frame and pushes it to open dashboards over WebSocket.
-- **History:** the server saves **one frame every 10 s** (and on every E-STOP) to disk, with a row in `camera_frames`.
+- **Live view:** `/api/camera/live` sends each new picture to the people watching (at most 20). When nobody is watching, the camera sends only about one picture every 2 s.
+- **History:** the server saves **about one picture every 2 s** in the PostgreSQL table `camera_frames`, and deletes them after 7 days (`CAMERA_KEEP_DAYS`).
 - The ESP32-CAM is **never exposed to the internet directly**. It sends out; nobody connects in. This works behind any Wi-Fi router, and the camera never has to serve more than one connection.
 
 ---
@@ -168,9 +168,9 @@ The gateway turns each of these into the matching CAN message (section 3).
 |---|---|
 | Read device data | subscribes to `servosphere/sensors/#`, `servosphere/arm/#`, `servosphere/status/#` |
 | Store history | writes to PostgreSQL (section 7) |
-| Live dashboard | WebSocket at `/ws` pushes readings, arm state, status and camera frames |
+| Live dashboard | WebSocket at `/ws` pushes readings, arm state, status and the time of the last camera picture |
 | Arm control | `POST /api/arm/stop`, `/api/arm/cmd` → publishes MQTT, waits for `arm/ack` (5 s timeout) |
-| Camera | `POST /api/camera/frame` (device token), `GET /api/camera/latest.jpg` |
+| Camera | `POST /api/camera/frame` (device token), `GET /api/camera/live` (needs a login) |
 
 **Accounts:** one account per person. Nobody sees anything without logging in.
 - Login: `POST /api/login` with username + password → session cookie (HTTP-only, secure, 7 days). `POST /api/logout`.
@@ -196,7 +196,7 @@ The admin can change what every type except Admin may do, in the "Account types"
 
 **Alarms:** the server checks every second, also when no page is open. An alarm clears after 10 s inside the limits.
 
-**Alerts:** two levels, yellow (warning) and red (alarm). New ones show a pop-up. People set their own address (confirmed with a code) and level under menu > Alert emails; the admin can switch pop-ups and mails off per account. Mails go out through Gmail (`MAIL_USER`, `MAIL_PASSWORD` in `.env`, set with `Server/scripts/mail.js`): at most one every 15 s per person, and the same alert not again within 15 min.
+**Alerts:** two levels, yellow (warning) and red (alarm). New ones show a pop-up. People set their own address (confirmed with a code) and level under menu > Alert emails; the admin can switch pop-ups and mails off per account. The admin also picks which alerts each person gets (it starts with the ones that fit the account type) and which red alarms go to everyone (starts with gas). Mails go out through Gmail (`MAIL_USER`, `MAIL_PASSWORD` in `.env`, set with `Server/scripts/mail.js`): at most one every 15 s per person, and the same alert not again within 15 min.
 
 **Repair tickets:** 3 alerts about one area within 10 minutes open a ticket by itself (the admin can change the numbers). It keeps the alerts and all readings, and goes to the connected types and the admin. Closing one asks who fixed it and how.
 
@@ -221,10 +221,10 @@ The admin can change what every type except Admin may do, in the "Account types"
 
 | Table | Columns |
 |---|---|
-| `users` | `id`, `username`, `password_hash`, `role`, `permissions` (custom type), `active`, `must_change`, `version`, `last_login`, `popup`, `mail`, `email`, `mail_level`, `created_at` |
+| `users` | `id`, `username`, `password_hash`, `role`, `permissions` (custom type), `active`, `must_change`, `version`, `last_login`, `popup`, `mail`, `email`, `mail_level`, `alerts` (empty = fits the type), `created_at` |
 | `role_permissions` | `role`, `permissions` (only the types the admin changed) |
 | `tickets` | `id`, `area`, `problem`, `alerts`, `reading` (jsonb), `types`, `created_by` (empty = automatic), `created_at`, `fixed_by`, `fixed_how`, `closed_by`, `fixed_at` |
-| `options` | `key`, `value` (ticket rules, start of the uptime count) |
+| `options` | `key`, `value` (ticket rules, red alarms for everyone, start of the uptime count) |
 | `uptime` | `name`, `hour`, `up` (seconds online) |
 | `devices` | `id`, `name`, `label`, `kind`, `created_at` |
 | `readings` | `device_id`, `ts` (server time), `payload` (jsonb, e.g. `{"temp":27.4,"hum":48,"gas":12,"air":20}`) |
@@ -236,9 +236,9 @@ The admin can change what every type except Admin may do, in the "Account types"
 | `notes` | `id`, `username`, `text`, `ts` |
 | `session` | login sessions |
 | `macros` | `id`, `name`, `steps` (jsonb: list of angle sets + timing), `created_by` (user_id), `created_at` |
-| `camera_frames` | `id`, `ts`, `path` |
+| `camera_frames` | `id`, `ts`, `picture` |
 
-Created so far: `users`, `devices`, `readings`, `audit_log`, `settings`, `alarms`, `notes`, `session`. The others are added when needed.
+Created so far: `users`, `devices`, `readings`, `audit_log`, `settings`, `alarms`, `notes`, `session`, `camera_frames`. The others are added when needed.
 
 The dashboard's 15-minute averages come from `readings` (one SQL query grouping by 15 minutes).
 

@@ -1,12 +1,12 @@
 // The alert log with dates, and downloads as CSV (opens in Excel)
 import express from 'express';
+import { AREAS } from './areas.js';
 import { need } from './auth.js';
 import { db, log } from './db.js';
 import { Refused } from './errors.js';
 import { can } from './permissions.js';
 import { settings } from './settings.js';
 import { alertTitle, partName } from './texts.js';
-import { AREAS } from './tickets.js';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const PAGE = 100;

@@ -2,9 +2,10 @@
 import { randomInt } from 'node:crypto';
 import express from 'express';
 import nodemailer from 'nodemailer';
+import { alertsOf, everyone, getsAlert } from './areas.js';
 import { db, log } from './db.js';
 import { Refused } from './errors.js';
-import { alertHelp, alertTitle, alertValue, timeText } from './texts.js';
+import { alertHelp, alertTitle, alertValue, partName, timeText } from './texts.js';
 
 const SITE = process.env.SITE_URL || 'https://servosphere.dev';
 const GATHER_MS = 3000;                           // alerts that come together go in one mail
@@ -52,16 +53,17 @@ const repeats = new Map();                        // "user key side level" -> ti
 export async function mailAlerts(alerts) {
   if (!sender || !alerts.length) return;
   const { rows } = await db.query(
-    "SELECT id, mail_level FROM users WHERE active AND mail AND email IS NOT NULL AND mail_level <> 'off'");
+    "SELECT id, role, alerts, mail_level FROM users WHERE active AND mail AND email IS NOT NULL AND mail_level <> 'off'");
   const now = Date.now();
   for (const [key, at] of repeats) if (now - at > REPEAT_MS) repeats.delete(key);
 
-  for (const { id, mail_level: level } of rows) {
+  for (const user of rows) {
+    const { id, mail_level: level } = user;
     const box = waiting.get(id) ?? { alerts: [], timer: null, last: 0 };
     waiting.set(id, box);
     for (const alert of alerts) {
       const repeat = [id, alert.key, alert.side, alert.level].join(' ');
-      if ((level === 'alarm' && alert.level !== 'alarm') || repeats.has(repeat)) continue;
+      if ((level === 'alarm' && alert.level !== 'alarm') || !getsAlert(user, alert) || repeats.has(repeat)) continue;
       repeats.set(repeat, now);
       box.alerts.push({ ...alert, at: now });
     }
@@ -107,30 +109,43 @@ export async function mailTicket(ticket, areaName) {
   for (const { email } of rows) sendSafely(email, `Repair ticket ${ticket.id}: ${ticket.problem.slice(0, 80)}`, text + FOOTER);
 }
 
+// ---------- Addresses ----------
+export function readEmail(value) {
+  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (email && (email.length > 200 || !/^[^\s@<>,;:"()[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email))) throw new Refused(400, 'This is not an email address');
+  return email || null;
+}
+
+// The admin may set an address without a code, so tell its owner
+export function mailWelcome({ username, email }) {
+  if (sender) sendSafely(email, 'You get ServoSphere alerts now', `Hello,\n\nthe admin added this address to the account "${username}". Alerts about the robotic arm will come here.` + FOOTER);
+}
+
 // ---------- Your own mail settings ----------
 export const mailRoutes = express.Router();
 const codes = new Map();                          // user id -> { email, level, code, until, tries }
 const asked = new Map();                          // user id -> times a code was sent
 
-const mine = (user) => ({ ready: Boolean(sender), allowed: user.mail, email: user.email, level: user.mail_level });
+export const alertName = (key) => (key === 'motor' ? 'Motor fault' : partName(key));
+const mine = (user) => ({ ready: Boolean(sender), allowed: user.mail, email: user.email, level: user.mail_level,
+  about: alertsOf(user).map(alertName), everyone: everyone.map(alertName) });
 mailRoutes.get('/', (req, res) => res.json(mine(req.user)));
 
 mailRoutes.put('/', async (req, res) => {
   const { user } = req;
   const { level } = req.body ?? {};
-  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const email = readEmail(req.body?.email);
   if (!LEVELS.includes(level)) throw new Refused(400, 'Pick a level');
   if (!user.mail && level !== 'off') throw new Refused(403, 'The admin switched mails off for your account');
 
   if (!email || email === user.email) {
     if (!email && level !== 'off') throw new Refused(400, 'Type your email address');
-    await db.query('UPDATE users SET email = $1, mail_level = $2 WHERE id = $3', [email || null, level, user.id]);
+    await db.query('UPDATE users SET email = $1, mail_level = $2 WHERE id = $3', [email, level, user.id]);
     codes.delete(user.id);
     return res.json({ saved: true });
   }
 
   // A new address must be confirmed, so nobody can send mails to a stranger
-  if (email.length > 200 || !/^[^\s@<>,;:"()[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email)) throw new Refused(400, 'This is not an email address');
   const recent = (asked.get(user.id) ?? []).filter((at) => Date.now() - at < 3600_000);
   if (recent.length >= 5) throw new Refused(429, 'Too many codes. Wait an hour.');
   asked.set(user.id, [...recent, Date.now()]);

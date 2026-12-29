@@ -1,9 +1,12 @@
 // Accounts page. Admin only.
 import express from 'express';
+import { alertsOfType, everyone, isKeyList, KEYS, saveEveryone, tidyKeys, TYPES } from './areas.js';
 import { hash, live, makePassword, need } from './auth.js';
 import { db, log } from './db.js';
 import { Refused } from './errors.js';
+import { alertName, LEVELS, mailWelcome, readEmail } from './mail.js';
 import { DEFAULTS, EDITABLE, PERMISSIONS, ROLES, tidy } from './permissions.js';
+import { onChange } from './settings.js';
 
 export const userRoutes = express.Router();
 userRoutes.use(need('users.manage'));
@@ -17,11 +20,19 @@ function readType({ role, permissions = [] } = {}) {
   return { role, permissions: role === 'custom' ? [...new Set(permissions)] : [] };
 }
 
-// Pop-ups and mails: on, unless the admin switches them off
-function readSwitch(value, now = true) {
-  if (value === undefined) return now;
-  if (typeof value !== 'boolean') throw new Refused(400, 'Pop-ups and mails can only be on or off');
-  return value;
+// Which alerts an account gets and how. What was not sent stays as it is.
+function readAlerts(body, role, now = { popup: true, mail: true, email: null, mail_level: 'alarm', alerts: null }) {
+  const pick = (name) => (body[name] === undefined ? now[name] : body[name]);
+  const next = { popup: pick('popup'), mail: pick('mail'), email: readEmail(pick('email')), mail_level: pick('mail_level'), alerts: pick('alerts') };
+  if (typeof next.popup !== 'boolean' || typeof next.mail !== 'boolean') throw new Refused(400, 'Pop-ups and mails can only be on or off');
+  if (!LEVELS.includes(next.mail_level)) throw new Refused(400, 'Pick a mail level');
+  if (next.alerts !== null) {
+    if (!isKeyList(next.alerts)) throw new Refused(400, 'Unknown alert');
+    // Same as the type's own list: save nothing, so it follows the type
+    next.alerts = tidyKeys(next.alerts);
+    if (next.alerts.join() === alertsOfType(role).join()) next.alerts = null;
+  }
+  return next;
 }
 
 // What the admin changed about the types, read once at the start
@@ -42,9 +53,24 @@ async function findUser(id) {
 
 userRoutes.get('/', async (req, res) => {
   const { rows } = await db.query(
-    `SELECT id, username, role, permissions, active, must_change, last_login, popup, mail, email
+    `SELECT id, username, role, permissions, active, must_change, last_login, popup, mail, email, mail_level, alerts
      FROM users ORDER BY role <> 'admin', username`);
-  res.json({ users: rows, roles: ROLES, permissions: PERMISSIONS, defaults: DEFAULTS });
+  res.json({
+    users: rows, roles: ROLES, permissions: PERMISSIONS, defaults: DEFAULTS,
+    alertNames: Object.fromEntries(KEYS.map((key) => [key, alertName(key)])),
+    typeAlerts: Object.fromEntries(TYPES.map((type) => [type, alertsOfType(type)])),
+    everyone
+  });
+});
+
+// Red alarms that go to every account
+userRoutes.put('/everyone', async (req, res) => {
+  const list = req.body?.alerts;
+  if (!isKeyList(list)) throw new Refused(400, 'Unknown alert');
+  await saveEveryone(tidyKeys(list));
+  onChange.run();                                 // the open pages ask again who gets what
+  await log(req.user, 'changed alarms for everyone', { alarms: everyone.map(alertName).join(', ') || 'none' });
+  res.json({ ok: true });
 });
 
 // Change what whole types may do: { technician: ['arm.stop', ...], ... }
@@ -87,12 +113,14 @@ userRoutes.post('/', async (req, res) => {
     throw new Refused(400, 'Use 3 to 30 letters, numbers, dots or dashes for the name');
   }
   const { role, permissions } = readType(req.body);
-  const popup = readSwitch(req.body.popup), mail = readSwitch(req.body.mail);
+  const alerts = readAlerts(req.body, role);
   const password = makePassword();
   const { rowCount } = await db.query(
-    `INSERT INTO users (username, password_hash, role, permissions, popup, mail) VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (username) DO NOTHING`, [username, await hash(password), role, permissions, popup, mail]);
+    `INSERT INTO users (username, password_hash, role, permissions, popup, mail, email, mail_level, alerts)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (username) DO NOTHING`, [username, await hash(password), role, permissions, alerts.popup, alerts.mail, alerts.email, alerts.mail_level, alerts.alerts]);
   if (!rowCount) throw new Refused(409, 'This name is already used');
+  if (alerts.email) mailWelcome({ username, email: alerts.email });
   await log(req.user, 'added account', { username, role, permissions });
   res.json({ username, password });                 // shown once
 });
@@ -101,11 +129,13 @@ userRoutes.patch('/:id', async (req, res) => {
   const user = await findUser(req.params.id);
   const { role, permissions } = readType(req.body);
   if (typeof req.body.active !== 'boolean') throw new Refused(400, 'Say if the account is on or off');
-  const popup = readSwitch(req.body.popup, user.popup), mail = readSwitch(req.body.mail, user.mail);
-  await db.query('UPDATE users SET role = $1, permissions = $2, active = $3, popup = $4, mail = $5 WHERE id = $6',
-    [role, permissions, req.body.active, popup, mail, user.id]);
+  const alerts = readAlerts(req.body, role, user);
+  await db.query('UPDATE users SET role = $1, permissions = $2, active = $3, popup = $4, mail = $5, email = $6, mail_level = $7, alerts = $8 WHERE id = $9',
+    [role, permissions, req.body.active, alerts.popup, alerts.mail, alerts.email, alerts.mail_level, alerts.alerts, user.id]);
+  if (alerts.email && alerts.email !== user.email) mailWelcome({ username: user.username, email: alerts.email });
   live.close({ userId: user.id });
-  await log(req.user, 'changed account', { username: user.username, role, permissions, active: req.body.active, popup, mail });
+  await log(req.user, 'changed account', { username: user.username, role, permissions, active: req.body.active, 'pop-ups': alerts.popup, mails: alerts.mail,
+    alerts: (alerts.alerts ?? alertsOfType(role)).map(alertName).join(', ') || 'none' });
   res.json({ ok: true });
 });
 
