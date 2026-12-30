@@ -4,7 +4,7 @@
 // "only" = needs this permission
 const PAGES = [
   { file: 'index.html',   name: 'Overview',     icon: 'home' },
-  { file: 'history.html', name: '24 h history', icon: 'chart' },
+  { file: 'history.html', name: 'History',      icon: 'chart' },
   { file: 'arm.html',     name: 'Arm & camera', icon: 'arm' },
   { file: 'alarms.html',  name: 'Alarms',       icon: 'bell' },
   { file: 'system.html',  name: 'System',       icon: 'chip' },
@@ -249,8 +249,11 @@ function dayText(daysAgo = 0) {
   return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
 
+// A time for a date-and-time field: "2026-12-24T14:30"
+const fieldTime = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
 // ---------- Form window ----------
-// fields: { name, label, type, value, hint, options }  type: text, long, number, password, select, check, checks
+// fields: { name, label, type, value, hint, options }  type: text, long, number, password, select, check, checks, datetime-local
 // save(values) sends them; an error is shown in the window
 function openForm({ title, text = '', fields = [], button = 'Save', save }) {
   const box = byId('form');

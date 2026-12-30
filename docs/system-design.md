@@ -207,7 +207,7 @@ The admin can change what every type except Admin may do, in the "Account types"
 | Power and motors | voltage, current, motor fault | engineer, technician |
 | Devices and network | gateway, sensor node, motors node | technician |
 
-**Alert log, export, uptime:** the log has every alert with date filters. Export gives CSV files (readings, alerts, tickets, uptime, activity). Uptime is counted in seconds per hour.
+**Alert log, export, uptime:** the log has every alert with date filters. Export gives CSV files (readings, alerts, tickets, uptime, activity), and the alert log page gives a real Excel file (`GET /api/export/alerts.xlsx`). **History:** `GET /api/history` = last 24 hours, `/api/history/period?from=&to=` = a period you pick (1 minute to 31 days, at most 250 points), `/api/history/moment?time=` = the closest value of every sensor at one time (at most 1 minute away). Uptime is counted in seconds per hour.
 
 **Macros (stored on the server):**
 - Record: the server saves `arm/state` angles at 20 Hz between `record_start` and `record_stop` into `macros.steps`.

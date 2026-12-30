@@ -49,13 +49,45 @@ const HISTORY_SQL = `
     AND ts >= date_bin('15 minutes', now(), 'epoch') - interval '23 hours 45 minutes'
   GROUP BY 1 ORDER BY 1`;
 
+const tidyRow = (row) => {
+  const out = { t: row.t };
+  for (const n of NAMES) if (row[`${n}_n`] > 0) out[n] = [row[n], row[`${n}_n`]];
+  return out;
+};
+
 async function loadHistory() {
   const { rows } = await db.query(HISTORY_SQL, [await getSensorId()]);
-  return rows.map((row) => {
-    const out = { t: row.t };
-    for (const n of NAMES) if (row[`${n}_n`] > 0) out[n] = [row[n], row[`${n}_n`]];
-    return out;
-  });
+  return rows.map(tidyRow);
+}
+
+// The same for any period: one row per "step" seconds, counted from the start
+export async function getPeriod(from, to, step) {
+  const { rows } = await db.query(
+    `SELECT (extract(epoch FROM date_bin(make_interval(secs => $3), ts, $1)) * 1000)::float8 AS t, ${columns}
+     FROM readings WHERE ts >= $1 AND ts < $2 GROUP BY 1 ORDER BY 1`, [new Date(from), new Date(to), step]);
+  return rows.map(tidyRow);
+}
+
+// What every sensor said at one moment. Sensors report in separate messages,
+// so each one gets its own closest value, at most 1 minute away.
+// closest = time of the closest message at all, for when there is nothing in that minute
+export async function getMoment(time) {
+  const at = new Date(time);
+  const { rows } = await db.query(
+    `SELECT ts, payload FROM readings WHERE ts BETWEEN $1::timestamptz - interval '1 minute' AND $1::timestamptz + interval '1 minute'
+     ORDER BY abs(extract(epoch FROM ts - $1::timestamptz)), ts`, [at]);
+  const values = {};
+  for (const { ts, payload } of rows) {
+    for (const name of [...NAMES, 'motor']) {
+      if (payload[name] !== undefined && payload[name] !== null) values[name] ??= { value: payload[name], t: ts.getTime() };
+    }
+  }
+  if (rows.length) return { values, closest: rows[0].ts.getTime() };
+  const { rows: [other] } = await db.query(
+    `SELECT ts FROM ((SELECT ts FROM readings WHERE ts < $1 ORDER BY ts DESC LIMIT 1)
+                     UNION ALL (SELECT ts FROM readings WHERE ts > $1 ORDER BY ts LIMIT 1)) AS near
+     ORDER BY abs(extract(epoch FROM ts - $1::timestamptz)) LIMIT 1`, [at]);
+  return { values, closest: other?.ts.getTime() ?? null };
 }
 
 // Reuse the answer for a few seconds, so many viewers don't slow the database

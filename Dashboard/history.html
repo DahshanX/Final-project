@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>24 h history - ServoSphere</title>
+  <title>History - ServoSphere</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body data-page="history.html" data-history>
 
@@ -27,9 +27,25 @@
     <section class="box">
       <div class="box-head">
         <h2 id="chart-title"></h2>
-        <p class="note">Each point is a 15-minute average. Grey areas have no data.</p>
+        <p class="note"><span id="chart-step">Each point is a 15-minute average.</span> Grey areas have no data.</p>
       </div>
       <div class="chart-box"><canvas id="chart" role="img" aria-label="Line chart of the chosen sensor"></canvas></div>
+    </section>
+
+    <!-- ONE MOMENT: what every sensor said at a date and time -->
+    <section class="box">
+      <div class="box-head"><h2>Readings at a given time</h2><p class="note" id="moment-note">Pick a date and a time.</p></div>
+      <form class="buttons" id="moment">
+        <label class="pick-field">Date and time<input class="pick" type="datetime-local" name="time" step="1" required></label>
+        <button class="button" style="align-self: end">Show readings</button>
+      </form>
+      <div class="table-box" id="moment-box" hidden>
+        <table>
+          <thead><tr><th>Sensor</th><th>Reading</th><th>State</th><th>Measured at</th></tr></thead>
+          <tbody id="moment-rows"></tbody>
+        </table>
+      </div>
+      <p class="buttons" id="moment-other" hidden><button class="pick" id="moment-closest"></button></p>
     </section>
 
     <div class="wide-left">
@@ -82,9 +98,9 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
   <!-- Shared scripts: names and limits, page frame, live data -->
-  <script src="sensors.js?v=6"></script>
-  <script src="shell.js?v=6"></script>
-  <script src="live.js?v=6"></script>
+  <script src="sensors.js?v=7"></script>
+  <script src="shell.js?v=7"></script>
+  <script src="live.js?v=7"></script>
 
   <!-- Page script -->
   <script>
@@ -106,10 +122,27 @@
 
     const HOURS = [3, 6, 12, 24];
     let chosen = 'temp';
-    let hours = 24;
+    let hours = 24;                              // or 'custom'
+    let custom = null;                           // the picked period: { from, to, step, rows }
     let chart;
 
     const shortTime = (ms) => new Date(ms).toTimeString().slice(0, 5);
+    const shortDay = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const longTime = (ms) => shortDay(ms) + ' ' + shortTime(ms);
+
+    // Time of a point: with the day when the period has more than one, with seconds when points are close
+    function pointTime(ms) {
+      if (hours !== 'custom') return shortTime(ms);
+      const oneDay = new Date(custom.from).toDateString() === new Date(custom.to - 1).toDateString();
+      const time = custom.step < 60_000 ? timeText(ms) : shortTime(ms);
+      return oneDay ? time : shortDay(ms) + ' ' + time;
+    }
+    const periodText = () => (hours === 'custom' ? longTime(custom.from) + ' to ' + longTime(custom.to) : `last ${hours} hours`);
+    // 10000 -> "10-second", 900000 -> "15-minute"
+    function stepText() {
+      const seconds = (hours === 'custom' ? custom.step : BUCKET_MS) / 1000;
+      return seconds < 60 ? seconds + '-second' : seconds < 3600 ? seconds / 60 + '-minute' : seconds / 3600 + '-hour';
+    }
 
     // ---------- Buttons ----------
     document.addEventListener('settings', () => {
@@ -118,10 +151,30 @@
       draw();
     });
     byId('hour-buttons').innerHTML = HOURS.map((h) =>
-      `<button class="pick" data-hours="${h}">${h} h</button>`).join('');
+      `<button class="pick" data-hours="${h}">${h} h</button>`).join('') + '<button class="pick" data-hours="custom" aria-haspopup="dialog">Custom</button>';
+
+    // Pick the period of the graph
+    function pickPeriod() {
+      const now = Date.now();
+      openForm({
+        title: 'Custom time', text: 'The graph and the table show only this period. From 1 minute to 31 days; a shorter period shows more detail.', button: 'Show',
+        fields: [
+          { name: 'from', label: 'From', type: 'datetime-local', value: fieldTime(custom?.from ?? now - 3600_000) },
+          { name: 'to', label: 'To', type: 'datetime-local', value: fieldTime(custom?.to ?? now) }
+        ],
+        save: async (values) => {
+          if (!values.from || !values.to) throw new Error('Pick both times.');
+          const [from, to] = [values.from, values.to].map((text) => new Date(text).getTime());
+          custom = await api('GET', '/history/period?' + new URLSearchParams({ from, to }));
+          hours = 'custom';
+          draw();
+        }
+      });
+    }
 
     document.querySelector('main').addEventListener('click', (event) => {
       const button = event.target.closest('button');
+      if (button?.dataset.hours === 'custom') return pickPeriod();
       if (button?.dataset.sensor) chosen = button.dataset.sensor;
       else if (button?.dataset.hours) hours = Number(button.dataset.hours);
       else return;
@@ -129,17 +182,18 @@
     });
 
     // ---------- Data ----------
-    // One point per 15 minutes; null where there is no data
+    // One point per 15 minutes (or per step of the custom period); null where there is no data
     function points(name) {
-      const byTime = new Map((live.history ?? []).map((row) => [row.t, row[name]]));
+      const byTime = new Map(((hours === 'custom' ? custom.rows : live.history) ?? []).map((row) => [row.t, row[name]]));
       const last = Date.now() - Date.now() % BUCKET_MS;
-      const list = [];
-      for (let i = hours * 4 - 1; i >= 0; i--) {
-        const t = last - i * BUCKET_MS;
+      const [first, step, amount] = hours === 'custom'
+        ? [custom.from, custom.step, Math.ceil((custom.to - custom.from) / custom.step)]
+        : [last - (hours * 4 - 1) * BUCKET_MS, BUCKET_MS, hours * 4];
+      return Array.from({ length: amount }, (_, i) => {
+        const t = first + i * step;
         const [value, count] = byTime.get(t) ?? [null, 0];
-        list.push({ t, value, count });
-      }
-      return list;
+        return { t, value, count };
+      });
     }
 
     function stats(name) {
@@ -213,7 +267,7 @@
       const every = hours > 12 ? 3 : hours > 6 ? 2 : 1;       // hours between time labels
       const config = {
         type: 'line',
-        data: { labels: list.map((p) => shortTime(p.t)), datasets: sets },
+        data: { labels: list.map((p) => pointTime(p.t)), datasets: sets },
         plugins: [gapPlugin],
         options: {
           responsive: true,
@@ -228,7 +282,7 @@
           },
           scales: {
             x: { grid: { display: false }, border: { color: color('--grey') },
-                 ticks: { color: color('--grey'), autoSkip: false, maxRotation: 0,
+                 ticks: hours === 'custom' ? { color: color('--grey'), maxRotation: 0, autoSkipPadding: 24 } : { color: color('--grey'), autoSkip: false, maxRotation: 0,
                           callback(value) {
                             const text = this.getLabelForValue(value);
                             return text.endsWith(':00') && parseInt(text, 10) % every === 0 ? text : '';
@@ -267,18 +321,19 @@
         <p class="big">${value === null ? '–' : fixed(chosen, value)} <span class="unit">${s.unit}</span></p><p class="note">${info}</p></div>`;
       setHtml('cards',
         card(sensorName(chosen) + ' now', now, now === null ? 'No live data' : 'Live') +
-        card('Highest', found?.high.value ?? null, found ? 'at ' + shortTime(found.high.t) : 'No data') +
-        card('Lowest', found?.low.value ?? null, found ? 'at ' + shortTime(found.low.t) : 'No data') +
+        card('Highest', found?.high.value ?? null, found ? 'at ' + pointTime(found.high.t) : 'No data') +
+        card('Lowest', found?.low.value ?? null, found ? 'at ' + pointTime(found.low.t) : 'No data') +
         card('Average', found?.average ?? null, found ? `Data for ${found.coverage} % of the time` : 'No data'));
     }
 
     function draw() {
       const s = SENSORS[chosen];
-      for (const button of document.querySelectorAll('.pick')) {
-        button.setAttribute('aria-pressed', button.dataset.sensor === chosen || Number(button.dataset.hours) === hours);
+      for (const button of document.querySelectorAll('.toolbar .pick')) {
+        button.setAttribute('aria-pressed', button.dataset.sensor === chosen || button.dataset.hours === String(hours));
       }
-      byId('chart-title').textContent = `${s.label} (${s.unit}), last ${hours} hours`;
-      byId('table-hours').textContent = `Last ${hours} hours, from 15-minute averages`;
+      byId('chart-title').textContent = `${s.label} (${s.unit}), ${periodText()}`;
+      byId('chart-step').textContent = `Each point is a ${stepText()} average.`;
+      byId('table-hours').textContent = `${capital(periodText())}, from ${stepText()} averages`;
       drawCards();
       drawChart();
 
@@ -304,12 +359,52 @@
         '<li><span class="note">Nothing went outside its limits.</span></li>');
     }
 
+    // ---------- Readings at a given time ----------
+    const momentForm = byId('moment');
+    momentForm.time.value = fieldTime(Date.now() - 3600_000);
+    let moment = null, closest = null;
+
+    function drawMoment() {
+      if (!moment) return;
+      const row = (name, value, state, t) => `<tr><td>${name}</td><td class="number">${value}</td><td>${state}</td><td class="number">${t ? timeText(t) : '–'}</td></tr>`;
+      const words = { ok: 'Normal', warning: 'Warning', alarm: 'Alarm' };
+      const status = (zone, text) => `<span class="status ${zone}">${text}</span>`;
+      const { motor, ...values } = moment.values;
+      setHtml('moment-rows', Object.keys(SENSORS).map((name) => {
+        const found = values[name];
+        if (!found) return row(sensorName(name), '–', status('none', 'No data'));
+        const zone = zoneFor(name, found.value);
+        return row(sensorName(name), withUnit(name, found.value), status(zone, words[zone]), found.t);
+      }).join('') + (motor ? row('Arm motors', '', status(motor.value === 'fault' ? 'alarm' : 'ok', esc(capital(motor.value))), motor.t) : ''));
+    }
+
+    momentForm.onsubmit = (event) => {
+      event.preventDefault();
+      attempt(async () => {
+        const time = new Date(momentForm.time.value).getTime();
+        moment = await api('GET', '/history/moment?' + new URLSearchParams({ time }));
+        const found = Object.keys(moment.values).length > 0;
+        closest = moment.closest;
+        byId('moment-box').hidden = !found;
+        byId('moment-other').hidden = found || closest === null;
+        byId('moment-note').textContent = found ? `Closest readings to ${dateText(time)} ${timeText(time)}, colored by today's limits`
+          : closest === null ? 'There are no readings yet.' : `No readings within 1 minute of ${dateText(time)} ${timeText(time)}.`;
+        if (closest !== null) byId('moment-closest').textContent = `Show the closest one: ${dateText(closest)} ${timeText(closest)}`;
+        drawMoment();
+      });
+    };
+    byId('moment-closest').onclick = () => {
+      momentForm.time.value = fieldTime(closest) + new Date(closest).toTimeString().slice(5, 8);
+      momentForm.requestSubmit();
+    };
+    document.addEventListener('settings', drawMoment);
+
     // Redraw the chart only when there is new history
     let drawnHistory;
     document.addEventListener('live', () => {
       drawCards();
       drawEvents();
-      if (drawnHistory !== live.history) { drawnHistory = live.history; draw(); }
+      if (drawnHistory !== live.history) { drawnHistory = live.history; if (hours !== 'custom') draw(); }
     });
     document.addEventListener('theme', draw);
 

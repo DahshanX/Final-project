@@ -1,4 +1,4 @@
-// The alert log with dates, and downloads as CSV (opens in Excel)
+// The alert log with dates, and downloads: CSV files, and the alert log as a real Excel file
 import express from 'express';
 import { AREAS } from './areas.js';
 import { need } from './auth.js';
@@ -7,9 +7,11 @@ import { Refused } from './errors.js';
 import { can } from './permissions.js';
 import { settings } from './settings.js';
 import { alertTitle, partName } from './texts.js';
+import { makeXlsx } from './xlsx.js';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const PAGE = 100;
+const MAX_EXCEL = 50_000;                         // rows in one Excel file
 
 // ?from=2026-12-01&to=2026-12-24&tz=Africa/Cairo  (both days included)
 async function readRange(query) {
@@ -29,15 +31,18 @@ async function readRange(query) {
 }
 
 // ---------- Alert log ----------
+function readFilter({ level = '', part = '' }) {
+  if (!['', 'warning', 'alarm'].includes(level) || typeof part !== 'string') throw new Refused(400, 'Unknown filter');
+  return { level, part };
+}
+const where = "started_at >= $1 AND started_at < $2 AND ($3 = '' OR level = $3) AND ($4 = '' OR key = $4)";
+
 export const alertLogRoutes = express.Router();
 alertLogRoutes.get('/', async (req, res) => {
   const { start, end } = await readRange(req.query);
-  const { level = '', part = '' } = req.query;
+  const { level, part } = readFilter(req.query);
   const page = Number(req.query.page ?? 0);
-  if (!['', 'warning', 'alarm'].includes(level) || typeof part !== 'string' || !Number.isInteger(page) || page < 0 || page > 10_000) {
-    throw new Refused(400, 'Unknown filter');
-  }
-  const where = "started_at >= $1 AND started_at < $2 AND ($3 = '' OR level = $3) AND ($4 = '' OR key = $4)";
+  if (!Number.isInteger(page) || page < 0 || page > 10_000) throw new Refused(400, 'Unknown filter');
   const { rows: [count] } = await db.query(
     `SELECT count(*)::int AS total, count(*) FILTER (WHERE level = 'alarm')::int AS alarms FROM alarms WHERE ${where}`, [start, end, level, part]);
   const { rows } = await db.query(
@@ -122,6 +127,41 @@ const FILES = {
 
 export const exportRoutes = express.Router();
 const busy = new Set();                           // one download at a time per person
+
+// The alert log as Excel, with the same filters as the page
+exportRoutes.get('/alerts.xlsx', need('data.export'), async (req, res) => {
+  const range = await readRange(req.query);
+  const { level, part } = readFilter(req.query);
+  if (busy.has(req.user.id)) throw new Refused(429, 'Your last download is still running');
+  busy.add(req.user.id);
+  try {
+    // Excel counts days since 30 Dec 1899 and knows no time zones, so it gets the local time
+    const days = (column) => `(extract(epoch FROM ${column} AT TIME ZONE $5) / 86400 + 25569)::float8`;
+    const { rows } = await db.query(
+      `SELECT *, limit_value AS "limit", ${days('started_at')} AS s, ${days('ended_at')} AS e, ${days('acked_at')} AS a,
+         (extract(epoch FROM ended_at - started_at) / 86400)::float8 AS lasted
+       FROM alarms WHERE ${where} ORDER BY started_at DESC, id LIMIT ${MAX_EXCEL + 1}`, [range.start, range.end, level, part, range.tz]);
+    if (rows.length > MAX_EXCEL) throw new Refused(400, 'Too many alerts for one file. Pick a shorter period.');
+    const date = (value) => ({ value, style: 'date' });
+    const file = makeXlsx('Alert log',
+      [['Started', 20], ['Ended', 20], ['Lasted', 11], ['Level', 16], ['Alert', 32], ['Part', 20], ['Worst value', 13], ['Limit', 10], ['Unit', 8], ['Seen by', 18], ['Seen at', 20]],
+      rows.map((row) => {
+        const sensor = settings.sensors[row.key];
+        return [date(row.s), row.e === null ? 'Still on' : date(row.e), { value: row.lasted, style: 'duration' },
+          row.level === 'alarm' ? { value: 'Red alarm', style: 'red' } : { value: 'Yellow warning', style: 'yellow' },
+          alertTitle(row), partName(row.key), sensor && row.value !== null ? Number(row.value.toFixed(sensor.decimals)) : null,
+          row.limit, sensor?.unit, row.acked_by, date(row.a)];
+      }));
+    await log(req.user, 'exported data', { what: 'alerts (Excel)', from: range.from, to: range.to });
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="servosphere-alert-log-${range.from}-to-${range.to}.xlsx"`
+    });
+    res.end(file);
+  } finally {
+    busy.delete(req.user.id);
+  }
+});
 
 exportRoutes.get('/:what', need('data.export'), async (req, res) => {
   const { what } = req.params;

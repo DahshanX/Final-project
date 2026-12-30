@@ -8,8 +8,9 @@ import { alarmMessage, alarmRoutes, checkAlarms, flushAlarms, limitHit, loadAlar
 import { armMessage, armRoutes, checkControl, link, onAnswer } from './arm.js';
 import { authRoutes, live as sessionsOf, needLogin, onlyThisSite, readSession, sameSite, userOf } from './auth.js';
 import { cameraMessage, cameraRoutes, cameraUpload, closeWatchers, pictures } from './camera.js';
-import { getHistory, saveReading, closeDb } from './db.js';
+import { saveReading, closeDb } from './db.js';
 import { Refused } from './errors.js';
+import { historyRoutes } from './history.js';
 import { details, notesRoutes } from './notes.js';
 import { alertLogRoutes, exportRoutes } from './export.js';
 import { mailAlerts, mailRoutes } from './mail.js';
@@ -52,17 +53,9 @@ app.use('/api/uptime', uptimeRoutes);
 app.use('/api/export', exportRoutes);
 app.use('/api/arm', armRoutes);
 app.use('/api/camera', cameraRoutes);
+app.use('/api/history', historyRoutes);
 app.use('/api', notesRoutes);
 
-// Last 24 hours, one row per 15 minutes
-app.get('/api/history', async (req, res) => {
-  try {
-    res.json(await getHistory());
-  } catch (err) {
-    console.error('Could not load history:', err.message);
-    res.status(503).json({ error: 'History is not available' });
-  }
-});
 
 // Unknown address, or something went wrong
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

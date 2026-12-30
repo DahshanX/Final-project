@@ -64,6 +64,25 @@ async function api(method, path, body) {
   return data;
 }
 
+// Download a file. Unlike a link, a mistake shows a message and not an empty page.
+async function saveFile(path, name) {
+  let response;
+  try {
+    response = await fetch('/api' + path);
+  } catch {
+    throw new Error('Can\'t reach the server. Try again.');
+  }
+  if (!response.ok) {
+    const { error } = await response.json().catch(() => ({}));
+    throw new Error(error ?? 'The server said no (' + response.status + ')');
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
 // Run something and show the error at the bottom if it fails
 async function attempt(action) {
   try {
