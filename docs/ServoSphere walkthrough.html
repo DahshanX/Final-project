@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ServoSphere: how it works</title>
+<style>
+:root{--ink:#14213a;--soft:#53607a;--blue:#2057c4;--bg:#fff;--tint:#f1f4f9;--line:#d8dfea;--code:#f5f7fb;--cmt:#5a6b52;--hit:#ffe08a;--hit-ink:#3d2c00;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--ink:#e8eefa;--soft:#a5b3cc;--blue:#8ab0ff;--bg:#0d1526;--tint:#17223a;--line:#2c3c5c;--code:#121c31;--cmt:#9dbb92;--hit:#7a5a00;--hit-ink:#fff3cf;color-scheme:dark}}
+:root[data-theme=dark]{--ink:#e8eefa;--soft:#a5b3cc;--blue:#8ab0ff;--bg:#0d1526;--tint:#17223a;--line:#2c3c5c;--code:#121c31;--cmt:#9dbb92;--hit:#7a5a00;--hit-ink:#fff3cf;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:24px}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+body{margin:0;font:16px/1.6 "Fira Sans","Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:250px minmax(0,1fr)}
+a{color:var(--blue)}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;padding:28px 12px 28px 24px;border-right:1px solid var(--line);font-size:15px}
+.side b{display:block;font-size:18px;margin-bottom:12px}
+.side a{display:block;padding:5px 10px;border-radius:6px;color:var(--soft);text-decoration:none}
+.side a:hover{background:var(--tint);color:var(--ink)}
+.side a.now{background:var(--tint);color:var(--ink);font-weight:600}
+main{padding:40px clamp(18px,5vw,72px) 100px;max-width:1080px;width:100%}
+h1{font-size:40px;line-height:1.15;margin:0 0 12px;letter-spacing:-.01em}
+h2{font-size:27px;line-height:1.25;margin:72px 0 10px;text-wrap:balance}
+h3{font-size:18.5px;margin:32px 0 6px}
+p,li{max-width:70ch}
+p{margin:0 0 14px}
+ul,ol{padding-left:22px;margin:0 0 16px}
+li{margin:4px 0}
+.lead{font-size:19px;color:var(--soft)}
+button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 14px;cursor:pointer}
+button:hover{background:var(--tint)}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--bg)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+code,pre{font-family:"Fira Code",Consolas,Menlo,monospace;font-size:.88em}
+code{background:var(--tint);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+figure{margin:18px 0 22px}
+figcaption{font-size:14px;color:var(--soft);margin-bottom:5px}
+pre{margin:0;padding:14px 16px;background:var(--code);border:1px solid var(--line);border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.55;tab-size:2}
+pre i{color:var(--cmt);font-style:normal}
+.scroll{overflow-x:auto;margin:14px 0 22px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1px solid var(--line)}
+th{color:var(--soft);font-weight:600}
+td:first-child{white-space:nowrap}
+.marks td:not(:first-child),.marks th:not(:first-child){text-align:center;padding-right:8px}
+/* diagram */
+.map{border:1px solid var(--line);border-radius:10px;margin:22px 0;overflow:hidden}
+.map .canvas{overflow-x:auto;padding:14px}
+.map svg{display:block;min-width:820px;width:100%;height:auto}
+svg text{fill:var(--ink);font-size:17px;font-weight:600;text-anchor:middle}
+svg .sub{fill:var(--soft);font-size:13px;font-weight:400}
+svg .server{fill:var(--tint);stroke:var(--line)}
+svg .box{fill:var(--bg);stroke:var(--soft);stroke-width:1.4}
+svg .wire{stroke:var(--soft);stroke-width:1.6;fill:none}
+svg .on .box{fill:var(--hit);stroke:var(--hit-ink)}
+svg .on text{fill:var(--hit-ink)}
+svg .wire.on{stroke:var(--blue);stroke-width:4}
+.panel{border-top:1px solid var(--line);padding:16px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.flow h3{margin:18px 0 6px}
+.js .flow{display:none}.js .flow.open{display:block}.js .flow h3{display:none}
+.flow ol{list-style:none;padding:0;counter-reset:n;margin:0}
+.flow li{counter-increment:n;display:flex;gap:10px;margin:0;padding:7px 10px;border-radius:7px;max-width:none}
+.flow li::before{content:counter(n);font-weight:700;min-width:1.2em;color:var(--soft)}
+.js .flow li{cursor:pointer}
+.flow li.now{background:var(--hit);color:var(--hit-ink)}
+.flow li.now::before{color:inherit}
+.flow li.now code{background:transparent;padding:0}
+.move{display:flex;gap:8px;margin-top:12px}
+html:not(.js) .tabs,html:not(.js) .move{display:none}
+.when{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 22px;margin:20px 0}
+.when dt{font-weight:600}
+.when dd{margin:0 0 16px;max-width:66ch}
+details{border-bottom:1px solid var(--line);padding:10px 0;max-width:74ch}
+summary{font-weight:600;cursor:pointer}
+details p{margin:8px 0 4px}
+.theme{margin-top:16px;width:100%}
+.tasks{min-width:760px}.tasks td:first-child{white-space:normal;width:27%}.tasks code{display:inline-block;margin:0 2px 3px 0}.tag{display:inline-block;font-size:13px;line-height:1.5;padding:1px 9px;margin:0 2px 4px 0;border:1px solid var(--line);border-radius:20px;text-decoration:none;white-space:nowrap}.tag:hover{background:var(--tint)}.ln{color:var(--soft);font-size:14px;white-space:nowrap}.files{table-layout:fixed}.files th:first-child{width:36%}.files td:first-child{white-space:normal}h4{font-size:16px;margin:24px 0 0}h4 span{font-weight:400;color:var(--soft)}
+@media(max-width:860px){
+ body{display:block}
+ .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:18px;columns:2;column-gap:12px}
+ .side b,.side button{column-span:all}
+ .side a{padding:8px 6px;break-inside:avoid}
+ main{padding-top:28px}h1{font-size:32px}h2{font-size:24px;margin-top:56px}
+ .when{display:block}td:first-child{white-space:normal}
+ .files,.files tbody,.files tr,.files td{display:block}.files tr:first-child{display:none}.files td:first-child{border:0;padding-bottom:2px}.files td:last-child{padding-top:0}
+}
+@media print{body{display:block}.side,.move,.tabs{display:none}.js .flow{display:block}pre{white-space:pre-wrap}}
+</style>
+</head>
+<body>
+<nav class="side" aria-label="Sections">
+<b>ServoSphere</b>
+<a href="#short">In short</a><a href="#architecture">Architecture</a><a href="#history">What we did</a><a href="#server">The server</a><a href="#code">Files and tasks</a><a href="#processes">Code by process</a><a href="#request">A request, step by step</a><a href="#readings">Readings</a><a href="#login">Login</a><a href="#accounts">Accounts</a><a href="#arm">Arm control</a><a href="#alarms">Alarms</a><a href="#mail">Pop-ups and mails</a><a href="#tickets">Repair tickets</a><a href="#export">Log, export, uptime</a><a href="#database">Database</a><a href="#dashboard">Dashboard</a><a href="#api">API list</a><a href="#security">Security</a><a href="#testing">Testing and updates</a><a href="#missing">Not built yet</a><a href="#questions">Likely questions</a>
+<button class="theme" id="theme">Switch light / dark</button>
+</nav>
+<main>
+
+<section id="short">
+<h1>How ServoSphere works</h1>
+<p class="lead">Everything we built around the robotic arm: the server, the database, the dashboard, and the code behind them. The ESP32 side is left out; here it is only "the devices".</p>
+<p>The devices send sensor readings over the internet. Our server checks them, shows them live on <code>servosphere.dev</code>, saves them, and warns people when something is wrong. People with the right account can also press STOP or send simple commands to the arm.</p>
+<p>There are four main pieces:</p>
+<ul>
+<li><b>Mosquitto</b>, the post office. Devices drop messages here and pick up commands.</li>
+<li><b>The Node app</b>, the brain. It is our own code, and every decision is made here.</li>
+<li><b>PostgreSQL</b>, the memory. Readings, accounts, alarms, tickets and logs.</li>
+<li><b>The dashboard</b>, the face. Web pages that show data and send clicks to the Node app.</li>
+</ul>
+<p>One more device works on its own: the <b>camera</b> (ESP32-CAM). It sends pictures straight to the Node app over HTTPS.</p>
+</section>
+
+<section id="architecture">
+<h2>Architecture</h2>
+<p>Pick a story and step through it. The parts that are working light up.</p>
+<div class="map" id="map">
+<div class="canvas">
+<svg viewBox="0 0 960 380" role="img" aria-label="Devices connect to Mosquitto, Mosquitto to the Node app, the Node app to PostgreSQL, Gmail and nginx, and nginx to the browser and the camera">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>
+<rect class="server" x="225" y="14" width="515" height="350" rx="12"/><text x="284" y="42" class="sub">Our server</text>
+<path class="wire" data-id="w-dev" d="M160 190H245" marker-start="url(#a)" marker-end="url(#a)"/><text class="sub" x="193" y="180">MQTT</text>
+<path class="wire" data-id="w-mq" d="M375 190H420" marker-start="url(#a)" marker-end="url(#a)"/>
+<path class="wire" data-id="w-db" d="M490 232V286" marker-start="url(#a)" marker-end="url(#a)"/><text class="sub" x="512" y="264">SQL</text>
+<path class="wire" data-id="w-ng" d="M560 190H600" marker-start="url(#a)" marker-end="url(#a)"/>
+<path class="wire" data-id="w-br" d="M720 190H810" marker-start="url(#a)" marker-end="url(#a)"/><text class="sub" x="776" y="180">HTTPS</text><text class="sub" x="776" y="208">/ws</text>
+<path class="wire" data-id="w-gm" d="M490 148V62H810" marker-end="url(#a)"/><text class="sub" x="640" y="54">alert mails</text>
+<g data-id="dev"><rect class="box" x="14" y="148" width="146" height="84" rx="9"/><text x="87" y="185">Devices</text><text class="sub" x="87" y="207">ESP32 gateway</text></g>
+<g data-id="mq"><rect class="box" x="245" y="148" width="130" height="84" rx="9"/><text x="310" y="185">Mosquitto</text><text class="sub" x="310" y="207">message broker</text></g>
+<g data-id="app"><rect class="box" x="420" y="148" width="140" height="84" rx="9"/><text x="490" y="185">Node app</text><text class="sub" x="490" y="207">our server code</text></g>
+<g data-id="db"><rect class="box" x="420" y="286" width="140" height="62" rx="9"/><text x="490" y="313">PostgreSQL</text><text class="sub" x="490" y="333">database</text></g>
+<g data-id="ng"><rect class="box" x="600" y="148" width="120" height="84" rx="9"/><text x="660" y="185">nginx</text><text class="sub" x="660" y="207">web server</text></g>
+<g data-id="br"><rect class="box" x="810" y="148" width="136" height="84" rx="9"/><text x="878" y="185">Browser</text><text class="sub" x="878" y="207">the dashboard</text></g>
+<path class="wire" data-id="w-cam" d="M810 317H660V232" marker-end="url(#a)"/><text class="sub" x="775" y="309">HTTPS</text>
+<g data-id="cam"><rect class="box" x="810" y="286" width="136" height="62" rx="9"/><text x="878" y="313">Camera</text><text class="sub" x="878" y="333">ESP32-CAM</text></g>
+<g data-id="gm"><rect class="box" x="810" y="32" width="136" height="60" rx="9"/><text x="878" y="58">Gmail</text><text class="sub" x="878" y="78">sends mails</text></g>
+</svg>
+</div>
+<div class="panel">
+<div class="tabs" id="flow-tabs"></div>
+<div class="flow" data-name="A reading arrives"><h3>A reading arrives</h3><ol>
+<li data-on="dev w-dev mq"><span>The gateway sends <code>{"temp":27.4,"hum":48}</code> to Mosquitto on the topic <code>servosphere/sensors/env</code>. The link is encrypted.</span></li>
+<li data-on="mq w-mq app"><span>Mosquitto passes it to the Node app, which listens to that topic.</span></li>
+<li data-on="app"><span>The app checks every number. Impossible values, like 500 °C, are thrown away.</span></li>
+<li data-on="app w-ng ng w-br br"><span>The reading goes to every open dashboard straight away, over the WebSocket.</span></li>
+<li data-on="app w-db db"><span>Then it is saved in the <code>readings</code> table. If the database is down, the live view still works.</span></li>
+</ol></div>
+<div class="flow" data-name="Someone presses STOP"><h3>Someone presses STOP</h3><ol>
+<li data-on="br w-br ng w-ng app"><span>The page sends <code>POST /api/arm/stop</code>. nginx hands it to the Node app.</span></li>
+<li data-on="app w-db db"><span>The app looks up who is asking and if that account may press STOP.</span></li>
+<li data-on="app w-mq mq w-dev dev"><span>It publishes <code>servosphere/arm/stop</code> with a unique id. The message dies after 5 seconds, so the arm can never react late.</span></li>
+<li data-on="dev w-dev mq w-mq app"><span>The gateway answers on <code>servosphere/arm/ack</code> with the same id.</span></li>
+<li data-on="app w-ng ng w-br br"><span>The page shows "The arm did it", "The arm refused" or "The arm did not answer".</span></li>
+<li data-on="app w-db db"><span>Who did it, and the result, are written in <code>audit_log</code>.</span></li>
+</ol></div>
+<div class="flow" data-name="Something goes wrong"><h3>Something goes wrong</h3><ol>
+<li data-on="app"><span>Once a second the app compares the newest readings with the limits. Gas is at 75 %, the red limit is 70 %.</span></li>
+<li data-on="app w-ng ng w-br br"><span>A red alarm opens. The people who get gas alerts see a pop-up.</span></li>
+<li data-on="app w-gm gm"><span>About 3 seconds later the same people get a mail, with what to do.</span></li>
+<li data-on="app w-db db"><span>The alarm is saved. If it is the third gas or air alert in 10 minutes, a repair ticket opens by itself.</span></li>
+</ol></div>
+<div class="flow" data-name="Someone logs in"><h3>Someone logs in</h3><ol>
+<li data-on="br w-br ng"><span>The browser loads the pages from nginx. They are empty shells, with no data in them.</span></li>
+<li data-on="br w-br ng w-ng app"><span>The name and password go to <code>POST /api/login</code>.</span></li>
+<li data-on="app w-db db"><span>The app compares the password with the stored hash and saves a session.</span></li>
+<li data-on="app w-ng ng w-br br"><span>The browser gets a cookie and opens the WebSocket. Only now does data arrive.</span></li>
+</ol></div>
+<div class="flow" data-name="The camera sends a picture"><h3>The camera sends a picture</h3><ol>
+<li data-on="cam w-cam ng w-ng app"><span>The camera sends a JPEG to <code>POST /api/camera/frame</code> with its secret key. It doesn't use MQTT.</span></li>
+<li data-on="app"><span>The app checks the key and the picture, and keeps the newest one in memory.</span></li>
+<li data-on="app w-ng ng w-br br"><span>Everyone who has the Arm page open sees the new picture. Login is needed.</span></li>
+<li data-on="app w-db db"><span>About every 2 seconds, one picture is saved in <code>camera_frames</code>. After 7 days it is deleted.</span></li>
+<li data-on="app w-ng ng w-cam cam"><span>The answer tells the camera if someone is watching. If nobody is, it sends less.</span></li>
+</ol></div>
+<div class="move"><button id="prev">Back</button><button id="next">Next step</button></div>
+</div></div>
+
+<h3>Why it is built this way</h3>
+<div class="scroll"><table>
+<tr><th>Choice</th><th>Reason</th></tr>
+<tr><td>Everything passes through the Node app</td><td>One place checks permissions, limits and bad data. The browser never talks to the database or the devices.</td></tr>
+<tr><td>MQTT for the devices</td><td>Small messages, made for weak connections. It also notices when a device drops off.</td></tr>
+<tr><td>HTTPS for the camera, not MQTT</td><td>Pictures are large and would slow down the readings and commands. And no new port is open on the server.</td></tr>
+<tr><td>WebSocket for the dashboard</td><td>The server can push new data. The page doesn't have to keep asking.</td></tr>
+<tr><td>Plain HTML, CSS and JavaScript</td><td>No build step. A page is one file you can open and read. Chart.js is the only library, for the charts.</td></tr>
+<tr><td>One server for everything</td><td>Simple to run, and enough for this project. The weak side: if the server is down, the site is down. The joystick doesn't need it.</td></tr>
+</table></div>
+</section>
+
+<section id="history">
+<h2>What we did</h2>
+<dl class="when">
+<dt>7 December</dt><dd>The first dashboard, still with example data.</dd>
+<dt>22 December</dt><dd><b>Design and data.</b> We wrote the system design, set up the server, and built the app that takes MQTT messages, saves them in PostgreSQL and shows real data on the dashboard. A small Docker setup runs the dashboard pages on a PC.</dd>
+<dt>23 December</dt><dd><b>Pulses and a new design.</b> The dashboard shows the last pulse of each ESP32. All pages were rebuilt with the structure of the Siemens HMI guide: overview, history, arm, alarms, system.</dd>
+<dt>24 December</dt><dd><b>Accounts.</b> Login for everyone, one admin, six types plus custom, editable limits, names and texts, arm control with STOP, and a log of who did what. After that, account types you can edit, a moon and sun icon, and scrolling fixes for phones.</dd>
+<dt></dt><dd><b>Alerts.</b> Pop-ups, alert mails, repair tickets, alert log, data export and uptime.</dd>
+<dt>25 December</dt><dd><b>Alerts per person.</b> The admin picks which sensors each person hears about, and which red alarms go to everyone.</dd>
+<dt>26 December</dt><dd>The first real readings from an ESP32 sensor board.</dd>
+<dt>29 December</dt><dd><b>Camera.</b> Live pictures on the Arm page, saved for 7 days. The real camera sent its first 62 pictures.</dd>
+<dt>30 December</dt><dd><b>History and Excel.</b> The graph can show any time you pick, the History page tells what every sensor said at a given time, and the alert log downloads as an Excel file.</dd>
+</dl>
+</section>
+
+<section id="server">
+<h2>The server</h2>
+<p>One Linux machine (Ubuntu 24.04) runs four programs. Only what must be public is public.</p>
+<div class="scroll"><table>
+<tr><th>Program</th><th>Job</th><th>Listens on</th></tr>
+<tr><td>nginx</td><td>Sends the web pages, handles HTTPS, passes <code>/api/</code> and <code>/ws</code> on to the Node app</td><td>80 and 443, public</td></tr>
+<tr><td>Mosquitto</td><td>MQTT broker for the devices</td><td>8883 public and encrypted, 1883 inside the server only</td></tr>
+<tr><td>Node app</td><td>Our code</td><td>3000, inside the server only</td></tr>
+<tr><td>PostgreSQL 16</td><td>Database</td><td>Inside the server only</td></tr>
+</table></div>
+<p>This is the part of nginx that connects the site to our app. The <code>Upgrade</code> lines are needed for the WebSocket.</p>
+<figure><figcaption>nginx, on the server <a class="tag" href="#p-nginx">nginx</a></figcaption><pre>location /api/ {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+location = /ws {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 90s;
+}</pre></figure>
+<p>The Node app runs as a system service called <code>servosphere</code>. If it crashes, Linux starts it again after 3 seconds. Passwords are in a file named <code>.env</code> that exists only on the server, never on GitHub.</p>
+</section>
+
+<section id="code">
+<h2>Files and tasks</h2>
+<p>Two ways to look it up: start from a <b>task</b> to see which files do it, or start from a <b>file</b> to see what it is for. The files for the ESP32, the remote, the circuit board and the simulations are left out.</p>
+<h3>Which files for which task</h3>
+<p>A click starts in the dashboard file, goes to the server file, and ends in the database table. Every page also uses <code>shell.js</code>, <code>live.js</code>, <code>sensors.js</code> and <code>style.css</code>, except the login page, which only uses <code>style.css</code>; they are named here only where they do the main work.</p>
+<div class="scroll"><table class="tasks">
+<tr><th>Task</th><th>Dashboard</th><th>Server</th><th>Database table</th></tr>
+<tr><td>Show live readings</td><td><code>index.html</code> <code>live.js</code> <code>sensors.js</code></td><td><code>index.js</code> <code>readings.js</code></td><td><code>readings</code> <code>devices</code></td></tr>
+<tr><td>Show the last pulse of each device</td><td><code>index.html</code> <code>system.html</code> <code>live.js</code></td><td><code>index.js</code> <code>readings.js</code></td><td>Not needed</td></tr>
+<tr><td>Charts of the last 24 hours</td><td><code>history.html</code> <code>live.js</code></td><td><code>history.js</code> <code>db.js</code></td><td><code>readings</code></td></tr>
+<tr><td>Graph of a time you pick</td><td><code>history.html</code> <code>shell.js</code></td><td><code>history.js</code> <code>db.js</code></td><td><code>readings</code></td></tr>
+<tr><td>Readings at a given time</td><td><code>history.html</code></td><td><code>history.js</code> <code>db.js</code></td><td><code>readings</code></td></tr>
+<tr><td>Live camera</td><td><code>arm.html</code> <code>live.js</code></td><td><code>camera.js</code> <code>index.js</code></td><td><code>camera_frames</code></td></tr>
+<tr><td>Log in, log out, change password</td><td><code>login.html</code> <code>live.js</code></td><td><code>auth.js</code></td><td><code>users</code> <code>session</code></td></tr>
+<tr><td>Manage people and account types</td><td><code>users.html</code></td><td><code>users.js</code> <code>permissions.js</code> <code>auth.js</code></td><td><code>users</code> <code>role_permissions</code></td></tr>
+<tr><td>Move the arm, STOP and release</td><td><code>arm.html</code> <code>live.js</code> <code>shell.js</code></td><td><code>arm.js</code> <code>index.js</code></td><td><code>audit_log</code></td></tr>
+<tr><td>Change limits, names and texts</td><td><code>system.html</code> <code>sensors.js</code></td><td><code>settings.js</code></td><td><code>settings</code></td></tr>
+<tr><td>Yellow and red alarms</td><td><code>alarms.html</code> <code>live.js</code></td><td><code>alarms.js</code> <code>index.js</code> <code>settings.js</code></td><td><code>alarms</code></td></tr>
+<tr><td>Pop-ups</td><td><code>live.js</code> <code>shell.js</code></td><td><code>alarms.js</code> <code>areas.js</code></td><td><code>users</code> <code>options</code></td></tr>
+<tr><td>Alert mails</td><td><code>live.js</code></td><td><code>mail.js</code> <code>areas.js</code> <code>texts.js</code></td><td><code>users</code></td></tr>
+<tr><td>Choose who gets which alert</td><td><code>users.html</code></td><td><code>users.js</code> <code>areas.js</code></td><td><code>users</code> <code>options</code></td></tr>
+<tr><td>Repair tickets</td><td><code>tickets.html</code> <code>alarms.html</code></td><td><code>tickets.js</code> <code>areas.js</code> <code>mail.js</code></td><td><code>tickets</code> <code>options</code></td></tr>
+<tr><td>Alert log</td><td><code>log.html</code></td><td><code>export.js</code></td><td><code>alarms</code></td></tr>
+<tr><td>Alert log as an Excel file</td><td><code>log.html</code> <code>live.js</code></td><td><code>export.js</code> <code>xlsx.js</code> <code>texts.js</code></td><td><code>alarms</code></td></tr>
+<tr><td>Download other data (CSV)</td><td><code>history.html</code></td><td><code>export.js</code> <code>texts.js</code></td><td><code>readings</code> <code>alarms</code> <code>tickets</code> <code>uptime</code> <code>audit_log</code></td></tr>
+<tr><td>Uptime</td><td><code>system.html</code></td><td><code>uptime.js</code> <code>index.js</code></td><td><code>uptime</code> <code>options</code></td></tr>
+<tr><td>Repair notes, activity log, server details</td><td><code>system.html</code></td><td><code>notes.js</code> <code>db.js</code></td><td><code>notes</code> <code>audit_log</code></td></tr>
+<tr><td>Menu, status bar, light and dark, phone size</td><td><code>shell.js</code> <code>style.css</code></td><td>Not needed</td><td>Not needed</td></tr>
+</table></div>
+<h3>What each file is for</h3>
+<h4>Dashboard pages <span>in <code>Dashboard/</code></span></h4>
+<div class="scroll"><table class="files">
+<tr><th>File</th><th>Used for</th></tr>
+<tr><td><code>index.html</code></td><td>Overview: state, devices, gauges, motors, active alarms</td></tr>
+<tr><td><code>history.html</code></td><td>Charts for 3 to 24 hours or a time you pick, readings at a given time, and the data export</td></tr>
+<tr><td><code>arm.html</code></td><td>Live camera, take control, home, gripper, last command; a place for macros</td></tr>
+<tr><td><code>alarms.html</code></td><td>Alerts that are open now, with what to do</td></tr>
+<tr><td><code>log.html</code></td><td>All old alerts, with filters and the Excel download</td></tr>
+<tr><td><code>tickets.html</code></td><td>Repair tickets, and the rules for opening them</td></tr>
+<tr><td><code>system.html</code></td><td>Connections, uptime, limits, names, notes, activity log</td></tr>
+<tr><td><code>users.html</code></td><td>Accounts, account types and who gets which alert</td></tr>
+<tr><td><code>login.html</code></td><td>Log in, and choose your own password the first time</td></tr>
+<tr><td><code>camera.html</code></td><td>Only sends old links on to the arm page</td></tr>
+</table></div>
+<h4>Dashboard shared files <span>in <code>Dashboard/</code></span></h4>
+<div class="scroll"><table class="files">
+<tr><th>File</th><th>Used for</th></tr>
+<tr><td><code>live.js</code></td><td>Your account, live data, alarms, STOP and the alert mail window</td></tr>
+<tr><td><code>shell.js</code></td><td>The frame of every page: status bar, menu, pop-ups, form window</td></tr>
+<tr><td><code>sensors.js</code></td><td>Names and limits from the server, and making typed text safe</td></tr>
+<tr><td><code>style.css</code></td><td>Colors, layout, phone sizes, light and dark</td></tr>
+<tr><td><code>images/header.jpg</code></td><td>Picture behind the title bar and the login page</td></tr>
+<tr><td><code>images/background.jpg</code></td><td>Left over from the first design; no page uses it now</td></tr>
+</table></div>
+<h4>Server files <span>in <code>Server/</code></span></h4>
+<div class="scroll"><table class="files">
+<tr><th>File</th><th>Used for</th><th>Process</th></tr>
+<tr><td><code>index.js</code></td><td>Starts everything and connects the other files: web API, WebSocket, MQTT, the every-second check</td><td><a class="tag" href="#p-mqtt">MQTT</a> <a class="tag" href="#p-api">Web API</a> <a class="tag" href="#p-ws">WebSocket</a> <a class="tag" href="#p-timer">Every-second check</a></td></tr>
+<tr><td><code>readings.js</code></td><td>Checks MQTT messages before they are used</td><td><a class="tag" href="#p-mqtt">MQTT</a></td></tr>
+<tr><td><code>db.js</code></td><td>Database connection, saving readings, looking up old readings, writing the activity log</td><td><a class="tag" href="#p-sql">PostgreSQL</a></td></tr>
+<tr><td><code>history.js</code></td><td>Old readings: the last 24 hours, a period you pick, or one moment</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>camera.js</code></td><td>Takes in the camera's pictures, shows them live, saves some and deletes old ones</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>auth.js</code></td><td>Login, logout, passwords, "who is asking?"</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>permissions.js</code></td><td>The list of permissions and what each account type may do</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>users.js</code></td><td>Making and changing accounts and types, for the admin</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>settings.js</code></td><td>Limits, names and help texts, with their starting values</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>arm.js</code></td><td>Who is in control, STOP, home, gripper</td><td><a class="tag" href="#p-api">Web API</a> <a class="tag" href="#p-mqtt">MQTT</a></td></tr>
+<tr><td><code>alarms.js</code></td><td>Opens, saves and clears alarms</td><td><a class="tag" href="#p-timer">Every-second check</a> <a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>areas.js</code></td><td>Which alerts belong together, and who gets them</td><td><a class="tag" href="#p-timer">Every-second check</a> <a class="tag" href="#p-smtp">Mail</a></td></tr>
+<tr><td><code>mail.js</code></td><td>Alert mails, and confirming an address</td><td><a class="tag" href="#p-smtp">Mail</a> <a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>tickets.js</code></td><td>Repair tickets, automatic and by hand</td><td><a class="tag" href="#p-timer">Every-second check</a> <a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>export.js</code></td><td>Alert log with filters, and the CSV and Excel downloads</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>xlsx.js</code></td><td>Builds an Excel file, without an extra library</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>uptime.js</code></td><td>Counts how long each part was online</td><td><a class="tag" href="#p-timer">Every-second check</a> <a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>notes.js</code></td><td>Repair notes, reading the activity log, server details</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>texts.js</code></td><td>The words of an alert, the same in mails, tickets and downloads</td><td><a class="tag" href="#p-smtp">Mail</a> <a class="tag" href="#p-api">Web API</a></td></tr>
+<tr><td><code>errors.js</code></td><td>One small error type for "you may not do this"</td><td><a class="tag" href="#p-api">Web API</a></td></tr>
+</table></div>
+<h4>Database files <span>in <code>Server/migrations/</code></span></h4>
+<div class="scroll"><table class="files">
+<tr><th>File</th><th>Used for</th></tr>
+<tr><td><code>001_init.sql</code></td><td>First tables: users, devices, readings, activity log</td></tr>
+<tr><td><code>002_accounts.sql</code></td><td>Account types, settings, alarms, notes, login sessions</td></tr>
+<tr><td><code>003_role_permissions.sql</code></td><td>Changed account types</td></tr>
+<tr><td><code>004_tickets_mail_uptime.sql</code></td><td>Tickets, mail settings, uptime</td></tr>
+<tr><td><code>005_alerts_per_person.sql</code></td><td>Which alerts each person gets</td></tr>
+<tr><td><code>006_camera.sql</code></td><td>Pictures from the camera</td></tr>
+</table></div>
+<h4>Tools and setup</h4>
+<div class="scroll"><table class="files">
+<tr><th>File</th><th>Used for</th></tr>
+<tr><td><code>Server/scripts/admin.js</code></td><td>Makes the admin, or a new password if it was lost</td></tr>
+<tr><td><code>Server/scripts/mail.js</code></td><td>Connects the Gmail account that sends the alerts</td></tr>
+<tr><td><code>Server/scripts/simulate.js</code></td><td>Sends fake readings, to test without devices</td></tr>
+<tr><td><code>Server/deploy/install.sh</code></td><td>Runs the app as a service and connects nginx to it</td></tr>
+<tr><td><code>Server/deploy/gateway-login.sh</code></td><td>Gives the gateway a new MQTT password</td></tr>
+<tr><td><code>Server/package.json</code> <code>Server/package-lock.json</code></td><td>The libraries we use and their exact versions</td></tr>
+<tr><td><code>Server/.env.example</code></td><td>Shows which secrets the server needs, without the real ones</td></tr>
+<tr><td><code>docker-compose.yml</code> <code>Dashboard/Dockerfile</code> <code>Dashboard/nginx.conf</code></td><td>Run the dashboard pages on a PC with Docker</td></tr>
+<tr><td><code>Dashboard/.dockerignore</code> <code>Server/.gitignore</code></td><td>Keep unneeded or secret files out of Docker and GitHub</td></tr>
+<tr><td><code>docs/system-design.md</code></td><td>The design: every message between the parts, and our decisions</td></tr>
+<tr><td><code>README.md</code></td><td>The front page of the repository</td></tr>
+</table></div>
+</section>
+
+<section id="processes">
+<h2>Code by process</h2>
+<p>Which code belongs to nginx, which to MQTT, and so on. <b>nginx</b>, <b>Mosquitto</b> and <b>PostgreSQL</b> are ready-made programs that we only set up. The <b>Node app</b> is our own code, and it is one program that does five of these jobs at once: MQTT, web API, WebSocket, the every-second check and mail.</p>
+<p><a class="tag" href="#p-nginx">nginx</a> <a class="tag" href="#p-mqtt">Mosquitto and MQTT</a> <a class="tag" href="#p-node">Node app: starting and staying on</a> <a class="tag" href="#p-api">Web API (HTTP, with Express)</a> <a class="tag" href="#p-ws">WebSocket (live data)</a> <a class="tag" href="#p-sql">PostgreSQL (database)</a> <a class="tag" href="#p-timer">The every-second check</a> <a class="tag" href="#p-smtp">Mail (SMTP, with Gmail)</a> <a class="tag" href="#p-browser">Browser (the dashboard)</a></p>
+<h3 id="p-nginx">nginx</h3>
+<p>The front door. It is a separate program on the server; our code doesn't run inside it. It gives out the dashboard files and passes everything else on to the Node app.</p>
+<figure><figcaption>nginx settings of the live site, on the server (shortened, notes added)</figcaption><pre tabindex="0">server {
+    server_name servosphere.dev www.servosphere.dev;
+
+    root /var/www/servosphere.dev/html;                      <i># the dashboard files</i>
+    include /etc/nginx/snippets/servosphere-app.conf;        <i># /api/ and /ws go to the Node app</i>
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    listen 443 ssl;
+}</pre></figure>
+<div class="scroll"><table class="files">
+<tr><th>Where</th><th>What the code does there</th></tr>
+<tr><td><code>Server/deploy/install.sh</code> <span class="ln">line 10</span></td><td>Creates the settings that send <code>/api/</code> and <code>/ws</code> to the Node app</td></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 38</span></td><td>Tells the Node app that nginx stands in front of it, so it sees the visitor's real address</td></tr>
+<tr><td><code>Dashboard/nginx.conf</code> <span class="ln">line 2</span></td><td>Only for Docker on a PC, not for the live site</td></tr>
+</table></div>
+<p>The settings for <code>/api/</code> and <code>/ws</code> are shown under <a href="#server">The server</a>.</p>
+<h3 id="p-mqtt">Mosquitto and MQTT</h3>
+<p>Mosquitto is the program, MQTT is the language. The devices and the Node app both log in to Mosquitto. All our MQTT code is in the Node app; the browser never uses MQTT.</p>
+<figure><figcaption>Mosquitto settings, on the server (shortened, notes added)</figcaption><pre tabindex="0"><i># Inside the server only: the Node app connects here</i>
+listener 1883 127.0.0.1
+allow_anonymous false
+
+<i># From the internet: the devices connect here, encrypted</i>
+listener 8883
+allow_anonymous false
+certfile /etc/mosquitto/certs/fullchain.pem
+keyfile /etc/mosquitto/certs/privkey.pem
+tls_version tlsv1.2</pre></figure>
+<p>The Node app logs in, and asks for the topics it needs:</p><figure><figcaption>Server/index.js, line 155</figcaption><pre tabindex="0">const client = mqtt.connect(process.env.MQTT_URL, {
+  username: process.env.MQTT_USER,
+  password: process.env.MQTT_PASSWORD,
+  protocolVersion: 5                              <i>// lets old commands expire</i>
+});</pre></figure>
+<figure><figcaption>Server/index.js, line 26</figcaption><pre tabindex="0">const TOPICS = ['servosphere/sensors/#', 'servosphere/status/#', 'servosphere/arm/ack'];</pre></figure>
+<p>One function receives every message and sorts it by topic:</p><figure><figcaption>Server/index.js, line 175</figcaption><pre tabindex="0">client.on('message', async (topic, message, packet) =&gt; {
+  <i>// Answer to an arm command</i>
+  if (topic === 'servosphere/arm/ack') {
+    if (!packet.retain) onAnswer(message);
+    return;
+  }
+
+  <i>// Pulse from an ESP (a stored one is old, so skip it)</i>
+  const pulse = parsePulse(topic);
+  if (pulse) {
+    if (!packet.retain) savePulse(pulse);
+    return;
+  }
+
+  <i>// Node online / offline</i>
+  const status = parseStatus(topic, message);
+  if (status) {
+    nodes[status.node] = status.state;
+    broadcast(statusMessage());
+    return;
+  }
+
+  <i>// Sensor reading</i>
+  const values = parseReading(topic, message);</pre></figure>
+<div class="scroll"><table class="files">
+<tr><th>Where</th><th>What the code does there</th></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 170</span></td><td>Starts listening to the topics</td></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 218</span></td><td>Sends a command to the arm; it expires after 5 seconds</td></tr>
+<tr><td><code>Server/readings.js</code> <span class="ln">line 23</span></td><td>Checks <code>servosphere/sensors/…</code></td></tr>
+<tr><td><code>Server/readings.js</code> <span class="ln">line 38</span></td><td>Checks <code>servosphere/status/…</code> (online or offline)</td></tr>
+<tr><td><code>Server/readings.js</code> <span class="ln">line 46</span></td><td>Checks <code>servosphere/status/…/pulse</code></td></tr>
+<tr><td><code>Server/arm.js</code> <span class="ln">line 27</span></td><td>Reads the answer of the arm from <code>servosphere/arm/ack</code></td></tr>
+<tr><td><code>Server/scripts/simulate.js</code> <span class="ln">line 7</span></td><td>Pretends to be the devices, for tests</td></tr>
+<tr><td><code>Server/deploy/gateway-login.sh</code> <span class="ln">line 8</span></td><td>Gives the gateway a new Mosquitto password</td></tr>
+</table></div>
+
+<h3 id="p-node">Node app: starting and staying on</h3>
+<p>Linux runs the Node app as a service. If it crashes, Linux starts it again after 3 seconds.</p>
+<figure><figcaption>The service on the server</figcaption><pre tabindex="0">[Service]
+User=deploy
+WorkingDirectory=/var/www/servosphere.dev/app
+ExecStart=/usr/bin/node --env-file=.env index.js
+Restart=always
+RestartSec=3</pre></figure>
+<p>Before it opens for visitors, the app loads what it needs from the database:</p><figure><figcaption>Server/index.js, line 30</figcaption><pre tabindex="0">await loadSettings();
+await loadRoles();
+await loadOptions();
+await loadUptime();
+await loadAlarms();</pre></figure>
+<div class="scroll"><table class="files">
+<tr><th>Where</th><th>What the code does there</th></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 271</span></td><td>Opens the app on port 3000, inside the server only</td></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 274</span></td><td>Closes everything cleanly and saves the uptime</td></tr>
+<tr><td><code>Server/deploy/install.sh</code> <span class="ln">line 12</span></td><td>Creates the service</td></tr>
+</table></div>
+
+<h3 id="p-api">Web API (HTTP, with Express)</h3>
+<p>For everything you ask or change: log in, save a limit, press STOP. The browser sends a request, nginx passes it on, and a route in the Node app answers. This runs in the same Node app as the MQTT code.</p>
+<p>The browser side is one function, used by all pages:</p><figure><figcaption>Dashboard/live.js, line 47</figcaption><pre tabindex="0">async function api(method, path, body) {
+  let response;
+  try {
+    response = await fetch('/api' + path, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body &amp;&amp; JSON.stringify(body)
+    });
+  } catch {
+    throw new Error('Can\'t reach the server. Try again.');
+  }
+  if (response.status === 401) {
+    location.href = 'login.html?next=' + encodeURIComponent(document.body.dataset.page);
+    return new Promise(() =&gt; {});                <i>// the page is leaving</i>
+  }
+  const data = await response.json().catch(() =&gt; ({}));
+  if (!response.ok) throw new Error(data.error ?? 'The server said no (' + response.status + ')');
+  return data;
+}</pre></figure>
+<div class="scroll"><table class="files">
+<tr><th>Where</th><th>What the code does there</th></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 40</span></td><td>The checks every request passes</td></tr>
+<tr><td><code>Server/auth.js</code> <span class="ln">line 107</span></td><td><code>/api/login</code>, <code>/me</code>, <code>/password</code>, <code>/logout</code></td></tr>
+<tr><td><code>Server/users.js</code> <span class="ln">line 54</span></td><td><code>/api/users</code></td></tr>
+<tr><td><code>Server/settings.js</code> <span class="ln">line 119</span></td><td><code>/api/settings</code></td></tr>
+<tr><td><code>Server/arm.js</code> <span class="ln">line 75</span></td><td><code>/api/arm</code>; it then sends the command over MQTT</td></tr>
+<tr><td><code>Server/alarms.js</code> <span class="ln">line 126</span></td><td><code>/api/alarms/ack</code></td></tr>
+<tr><td><code>Server/tickets.js</code> <span class="ln">line 65</span></td><td><code>/api/tickets</code></td></tr>
+<tr><td><code>Server/mail.js</code> <span class="ln">line 132</span></td><td><code>/api/mail</code></td></tr>
+<tr><td><code>Server/export.js</code> <span class="ln">line 166</span></td><td><code>/api/export</code></td></tr>
+<tr><td><code>Server/export.js</code> <span class="ln">line 41</span></td><td><code>/api/alarms/log</code></td></tr>
+<tr><td><code>Server/uptime.js</code> <span class="ln">line 47</span></td><td><code>/api/uptime</code></td></tr>
+<tr><td><code>Server/history.js</code> <span class="ln">line 10</span></td><td><code>/api/history</code>, <code>/history/period</code>, <code>/history/moment</code></td></tr>
+<tr><td><code>Server/camera.js</code> <span class="ln">line 37</span></td><td><code>/api/camera/frame</code>, for the camera only</td></tr>
+<tr><td><code>Server/camera.js</code> <span class="ln">line 68</span></td><td><code>/api/camera/live</code></td></tr>
+<tr><td><code>Server/export.js</code> <span class="ln">line 132</span></td><td><code>/api/export/alerts.xlsx</code></td></tr>
+<tr><td><code>Server/notes.js</code> <span class="ln">line 9</span></td><td><code>/api/notes</code>, <code>/log</code>, <code>/details</code></td></tr>
+</table></div>
+
+<h3 id="p-ws">WebSocket (live data)</h3>
+<p>For everything that must appear by itself: readings, pulses, alarms, tickets. One connection per open page stays open, and the server pushes messages through it. The address is <code>/ws</code>.</p>
+<p>The server sends one message to all open pages:</p><figure><figcaption>Server/index.js, line 102</figcaption><pre tabindex="0">function broadcast(message) {
+  const text = JSON.stringify(message);
+  for (const viewer of wss.clients) {
+    if (viewer.readyState === viewer.OPEN) viewer.send(text);
+  }
+}</pre></figure>
+<div class="scroll"><table class="files">
+<tr><th>Where</th><th>What the code does there</th></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 76</span></td><td>Lets only logged-in people connect</td></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 128</span></td><td>Sends the current state to a page that just opened</td></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 146</span></td><td>Every 30 seconds: drops pages that no longer answer</td></tr>
+<tr><td><code>Dashboard/live.js</code> <span class="ln">line 274</span></td><td>Browser side: connects, and tries again after 3 seconds</td></tr>
+<tr><td><code>Dashboard/live.js</code> <span class="ln">line 285</span></td><td>Browser side: receives the messages</td></tr>
+</table></div>
+
+<h3 id="p-sql">PostgreSQL (database)</h3>
+<p>A separate program on the server. The Node app sends it SQL. The connection is made once in <code>db.js</code>, and the other files borrow it.</p>
+<figure><figcaption>Server/db.js, line 7</figcaption><pre tabindex="0">export const db = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  connectionTimeoutMillis: 5000
+});</pre></figure>
+<figure><figcaption>Server/db.js, line 35</figcaption><pre tabindex="0">export async function saveReading(values) {
+  await db.query('INSERT INTO readings (device_id, payload) VALUES ($1, $2)',
+    [await getSensorId(), values]);
+}</pre></figure>
+<div class="scroll"><table class="files">
+<tr><th>Where</th><th>What the code does there</th></tr>
+<tr><td><code>Server/db.js</code> <span class="ln">line 17</span></td><td>Writes who did what in <code>audit_log</code></td></tr>
+<tr><td><code>Server/db.js</code> <span class="ln">line 45</span></td><td>Calculates the 24 h averages from <code>readings</code></td></tr>
+<tr><td><code>Server/db.js</code> <span class="ln">line 64</span></td><td>The same for a period you pick</td></tr>
+<tr><td><code>Server/db.js</code> <span class="ln">line 74</span></td><td>Finds what every sensor said at one moment</td></tr>
+<tr><td><code>Server/camera.js</code> <span class="ln">line 51</span></td><td>Saves pictures in <code>camera_frames</code></td></tr>
+<tr><td><code>Server/auth.js</code> <span class="ln">line 20</span></td><td>Keeps logins in <code>session</code></td></tr>
+<tr><td><code>Server/settings.js</code> <span class="ln">line 71</span></td><td>Saves changed limits and names in <code>settings</code></td></tr>
+<tr><td><code>Server/alarms.js</code> <span class="ln">line 104</span></td><td>Saves alarms in <code>alarms</code></td></tr>
+<tr><td><code>Server/tickets.js</code> <span class="ln">line 18</span></td><td>Opens a ticket in <code>tickets</code></td></tr>
+<tr><td><code>Server/areas.js</code> <span class="ln">line 30</span></td><td>Saves the ticket rules and "red for everyone" in <code>options</code></td></tr>
+<tr><td><code>Server/uptime.js</code> <span class="ln">line 35</span></td><td>Saves the seconds online in <code>uptime</code></td></tr>
+<tr><td><code>Server/users.js</code> <span class="ln">line 90</span></td><td>Saves changed account types in <code>role_permissions</code></td></tr>
+<tr><td><code>Server/migrations/001_init.sql</code> <span class="ln">line 3</span></td><td>Builds the first tables; files 002 to 006 add the rest</td></tr>
+</table></div>
+
+<h3 id="p-timer">The every-second check</h3>
+<p>Nobody calls this code. A timer in the Node app runs it once a second, also when no page is open.</p>
+<figure><figcaption>Server/index.js, line 255</figcaption><pre tabindex="0">const everySecond = setInterval(() =&gt; {
+  checkAlarms(findProblems());
+  flushAlarms(broadcast);
+  checkControl((id) =&gt; [...wss.clients].some((viewer) =&gt; viewer.userId === id &amp;&amp; viewer.mayMove));
+  countUptime(statusMessage().nodes);
+}, 1000);
+const everyMinute = setInterval(saveUptime, 60_000);</pre></figure>
+<div class="scroll"><table class="files">
+<tr><th>Where</th><th>What the code does there</th></tr>
+<tr><td><code>Server/index.js</code> <span class="ln">line 239</span></td><td>Collects what is wrong right now</td></tr>
+<tr><td><code>Server/alarms.js</code> <span class="ln">line 48</span></td><td>Opens and clears alarms</td></tr>
+<tr><td><code>Server/alarms.js</code> <span class="ln">line 95</span></td><td>Sends changed alarms to the pages and saves them</td></tr>
+<tr><td><code>Server/arm.js</code> <span class="ln">line 66</span></td><td>Frees the arm after 2 quiet minutes</td></tr>
+<tr><td><code>Server/tickets.js</code> <span class="ln">line 32</span></td><td>Counts new alerts and opens a ticket</td></tr>
+<tr><td><code>Server/uptime.js</code> <span class="ln">line 18</span></td><td>Counts the seconds online</td></tr>
+</table></div>
+
+<h3 id="p-smtp">Mail (SMTP, with Gmail)</h3>
+<p>The Node app logs in to Gmail and hands over the mail. Gmail delivers it.</p>
+<figure><figcaption>Server/mail.js, line 20</figcaption><pre tabindex="0">const sender = MAIL_USER &amp;&amp; MAIL_PASSWORD ? nodemailer.createTransport({
+  host,
+  port: Number(process.env.MAIL_PORT) || 587,
+  requireTLS: host !== '127.0.0.1',               <i>// only a test on this server may skip encryption</i>
+  auth: { user: MAIL_USER, pass: MAIL_PASSWORD },
+  connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000
+}) : null;</pre></figure>
+<div class="scroll"><table class="files">
+<tr><th>Where</th><th>What the code does there</th></tr>
+<tr><td><code>Server/mail.js</code> <span class="ln">line 30</span></td><td>Sends one mail and counts the daily limit</td></tr>
+<tr><td><code>Server/mail.js</code> <span class="ln">line 53</span></td><td>Decides who gets which alert</td></tr>
+<tr><td><code>Server/mail.js</code> <span class="ln">line 77</span></td><td>Writes the alert mail</td></tr>
+<tr><td><code>Server/mail.js</code> <span class="ln">line 100</span></td><td>Writes the ticket mail</td></tr>
+<tr><td><code>Server/scripts/mail.js</code> <span class="ln">line 6</span></td><td>Connects the Gmail account</td></tr>
+</table></div>
+
+<h3 id="p-browser">Browser (the dashboard)</h3>
+<p>These files are stored on the server, but they run on the computer or phone of the visitor.</p>
+<p>First "who am I?", then names and limits, then live data:</p><figure><figcaption>Dashboard/live.js, line 258</figcaption><pre tabindex="0">async function start() {
+  try {
+    me = await api('GET', '/me');
+    if (me.mustChange) { location.href = 'login.html'; return; }
+    showAccount();
+    await loadSettings();
+    connectLive();
+  } catch (err) {
+    console.error(err);
+    live.tried = true;
+    setTimeout(start, 3000);
+  }
+  document.body.classList.remove('waiting');
+  refresh();
+}</pre></figure>
+<div class="scroll"><table class="files">
+<tr><th>Where</th><th>What the code does there</th></tr>
+<tr><td><code>Dashboard/shell.js</code> <span class="ln">line 5</span></td><td>List of pages, for the menu</td></tr>
+<tr><td><code>Dashboard/shell.js</code> <span class="ln">line 216</span></td><td>Shows a pop-up</td></tr>
+<tr><td><code>Dashboard/shell.js</code> <span class="ln">line 258</span></td><td>The window for every edit</td></tr>
+<tr><td><code>Dashboard/live.js</code> <span class="ln">line 123</span></td><td>Decides which alarms you see as a pop-up</td></tr>
+<tr><td><code>Dashboard/sensors.js</code> <span class="ln">line 25</span></td><td>Decides green, yellow or red</td></tr>
+<tr><td><code>Dashboard/index.html</code> <span class="ln">line 194</span></td><td>Draws the gauges</td></tr>
+</table></div>
+
+</section>
+
+<section id="request">
+<h2>A request, step by step</h2>
+<p>Every click that talks to the server passes the same checks, from top to bottom. The order matters: everything under <code>needLogin</code> is closed for strangers, so a new route can't be forgotten.</p>
+<figure><figcaption>Server/index.js, line 37 <a class="tag" href="#p-api">Web API</a></figcaption><pre tabindex="0">const app = express();
+app.set('trust proxy', 'loopback');              <i>// nginx runs on the same server</i>
+app.use('/api', helmet(), onlyThisSite, express.json({ limit: '20kb' }), readSession);
+app.use('/api', (req, res, next) =&gt; { res.set('Cache-Control', 'no-store'); next(); });
+
+<i>// Login works without an account; everything below it needs one</i>
+app.use('/api', authRoutes);
+app.use('/api', needLogin);
+app.use('/api/users', userRoutes);
+app.use('/api/settings', settingsRoutes);</pre></figure>
+<ol>
+<li><code>helmet</code> adds safety headers.</li>
+<li><code>onlyThisSite</code> refuses changes that come from another website.</li>
+<li><code>express.json</code> reads the data, 20 kB at most.</li>
+<li><code>readSession</code> reads the login cookie.</li>
+<li><code>needLogin</code> finds the account, or answers 401.</li>
+<li>The route itself checks the permission, for example <code>need('arm.move')</code>.</li>
+</ol>
+<p>When something isn't allowed, the code throws <code>Refused</code> with a clear text. That text is shown to the person. Unexpected errors only say "Something went wrong on the server", and the details stay in the server log.</p>
+</section>
+
+<section id="readings">
+<h2>Readings</h2>
+<h3>Check first</h3>
+<p>The app never trusts a message. Each value has a possible range, and one broken sensor doesn't lose the others.</p>
+<figure><figcaption>Server/readings.js, line 21 <a class="tag" href="#p-mqtt">MQTT</a></figcaption><pre tabindex="0"><i>// Returns the good values, or null if there are none.</i>
+<i>// One broken sensor doesn't lose the others.</i>
+export function parseReading(topic, message) {
+  const limits = LIMITS[topic];
+  const data = limits &amp;&amp; parseObject(message);
+  if (!data) return null;
+
+  const reading = {};
+  for (const [name, [min, max]] of Object.entries(limits)) {
+    const value = data[name];
+    if (typeof value === 'number' &amp;&amp; value &gt;= min &amp;&amp; value &lt;= max) reading[name] = value;
+  }
+  if (topic.endsWith('/power') &amp;&amp; MOTOR_STATES.includes(data.motor)) reading.motor = data.motor;
+  return Object.keys(reading).length &gt; 0 ? reading : null;
+}</pre></figure>
+<h3>Show, then save</h3>
+<figure><figcaption>Server/index.js, line 204 <a class="tag" href="#p-mqtt">MQTT</a> <a class="tag" href="#p-ws">WebSocket</a> <a class="tag" href="#p-sql">PostgreSQL</a></figcaption><pre tabindex="0"><i>// Live first, so the dashboard works even if the database is down</i>
+const live = { type: 'reading', ts: Date.now(), values };
+lastReadings.set(topic, live);
+broadcast(live);
+
+try {
+  await saveReading(values);
+} catch (err) {
+  console.error('Could not save reading:', err.message);
+}
+});</pre></figure>
+<h3>The 24 hour history</h3>
+<p>With a reading every second, a day has tens of thousands of rows. The database turns them into 96 averages, one per 15 minutes, and the app reuses that answer for 10 seconds. So many open pages don't slow it down.</p>
+<figure><figcaption>Server/db.js, line 45 <a class="tag" href="#p-sql">PostgreSQL</a></figcaption><pre tabindex="0">const HISTORY_SQL = `
+  SELECT (extract(epoch FROM date_bin('15 minutes', ts, 'epoch')) * 1000)::float8 AS t, ${columns}
+  FROM readings
+  WHERE device_id = $1
+    AND ts &gt;= date_bin('15 minutes', now(), 'epoch') - interval '23 hours 45 minutes'
+  GROUP BY 1 ORDER BY 1`;</pre></figure>
+<h3>A time you pick</h3>
+<p>Custom on the History page asks for a start and an end, from 1 minute to 31 days. The server picks the length of each step, from 10 seconds to 3 hours, so the graph has at most about 250 points. A short period shows more detail. A full month takes about 5 seconds.</p>
+<figure><figcaption>Server/history.js, line 39 <a class="tag" href="#p-api">Web API</a></figcaption><pre tabindex="0">const step = STEPS.find((seconds) =&gt; (to - from) / 1000 / seconds &lt;= 250);</pre></figure>
+<h3>Readings at a given time</h3>
+<p>The sensors report in separate messages, so there is no single row with all values. The app looks at one minute before and after, and takes the closest value of each sensor. If there is nothing, the page offers the closest reading.</p>
+<h3>Pulses</h3>
+<p>Each device part (gateway, sensor node, motors node) should send a pulse every second. The page shows its age and turns red after 5 seconds. The server sends the <em>age</em>, not the time, because the clock of the viewer can be wrong.</p>
+</section>
+
+<section id="login">
+<h2>Login</h2>
+<p>Passwords are never stored. We store an <b>argon2</b> hash: a scrambled version that can be checked but not turned back.</p>
+<figure><figcaption>Server/auth.js, line 107 <a class="tag" href="#p-api">Web API</a> <a class="tag" href="#p-sql">PostgreSQL</a></figcaption><pre tabindex="0">authRoutes.post('/login', slowDown, async (req, res) =&gt; {
+  const { username, password } = req.body ?? {};
+  if (typeof username !== 'string' || typeof password !== 'string' || password.length &gt; 200) {
+    throw new Refused(400, 'Type your name and password');
+  }
+  const { rows: [user] } = await db.query('SELECT * FROM users WHERE username = $1', [username.trim().toLowerCase()]);
+  const right = await argon2.verify(user?.password_hash ?? nobody, password);
+  if (!user || !right || !user.active) throw new Refused(401, 'Wrong name or password');
+
+  await startSession(req, user);
+  await db.query('UPDATE users SET last_login = now() WHERE id = $1', [user.id]);
+  await log(user, 'login');
+  res.json(describe(user));
+});</pre></figure>
+<ul>
+<li>A wrong name and a wrong password give the same answer in about the same time, so nobody can find out which names exist.</li>
+<li>After 10 wrong tries you wait 15 minutes.</li>
+<li>The cookie can't be read by scripts, only travels over HTTPS, and lasts 7 days after your last visit.</li>
+<li>New accounts get a one-time password and must choose their own.</li>
+</ul>
+<h3>Logging someone out from the server</h3>
+<p>Every account has a <code>version</code> number, and every session remembers it. When the password changes, the number goes up, and older sessions stop matching.</p>
+<figure><figcaption>Server/auth.js, line 29 <a class="tag" href="#p-api">Web API</a> <a class="tag" href="#p-sql">PostgreSQL</a></figcaption><pre tabindex="0"><i>// The account behind a session, or null. Read every time, so changes work right away.</i>
+export async function userOf(sess) {
+  if (!sess?.userId) return null;
+  const { rows } = await db.query('SELECT * FROM users WHERE id = $1 AND version = $2 AND active',
+    [sess.userId, sess.version]);
+  return rows[0] ?? null;
+}</pre></figure>
+</section>
+
+<section id="accounts">
+<h2>Accounts</h2>
+<p>There is one admin, who may do everything. The database itself refuses a second one. The other types start like this, and the admin can change them by clicking the marks on the Accounts page.</p>
+<div class="scroll"><table class="marks">
+<tr><th>May</th><th>Engineer</th><th>Safety officer</th><th>Operator</th><th>Technician</th><th>Viewer</th></tr>
+<tr><td>Change all limits</td><td>Yes</td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Change gas and air limits</td><td>Yes</td><td>Yes</td><td></td><td></td><td></td></tr>
+<tr><td>Change names and help texts</td><td>Yes</td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Move the arm</td><td>Yes</td><td></td><td>Yes</td><td></td><td></td></tr>
+<tr><td>Press STOP</td><td>Yes</td><td>Yes</td><td>Yes</td><td></td><td></td></tr>
+<tr><td>Release STOP</td><td></td><td>Yes</td><td></td><td></td><td></td></tr>
+<tr><td>Record macros (later)</td><td>Yes</td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Acknowledge alarms</td><td></td><td>Yes</td><td>Yes</td><td>Yes</td><td></td></tr>
+<tr><td>Write repair notes</td><td></td><td></td><td></td><td>Yes</td><td></td></tr>
+<tr><td>Make and close tickets</td><td>Yes</td><td>Yes</td><td></td><td>Yes</td><td></td></tr>
+<tr><td>Export data</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td></td></tr>
+<tr><td>See server details</td><td></td><td></td><td></td><td>Yes</td><td></td></tr>
+<tr><td>See the activity log</td><td></td><td>Yes</td><td></td><td></td><td></td></tr>
+</table></div>
+<p>A <b>custom</b> account gets exactly the permissions the admin ticks. Two rules always hold: whoever moves the arm can stop it, and nobody but the admin can manage accounts.</p>
+<p>The check itself is one line, used by every route:</p>
+<figure><figcaption>Server/permissions.js, line 38 <a class="tag" href="#p-api">Web API</a></figcaption><pre tabindex="0">export const permissionsOf = (user) =&gt; ROLES[user.role]?.permissions ?? user.permissions ?? [];
+export const can = (user, permission) =&gt; permissionsOf(user).includes(permission);</pre></figure>
+<p>The page hides buttons you may not use, but that is only for comfort. The server checks again every time.</p>
+</section>
+
+<section id="arm">
+<h2>Arm control</h2>
+<ul>
+<li>One person controls the arm at a time, after "Take control". Only the admin can take over.</li>
+<li>Control ends after 2 quiet minutes, or when the page is closed.</li>
+<li><b>STOP needs no control.</b> Everyone with the permission can press it at any moment.</li>
+<li>After STOP nothing moves until someone releases it.</li>
+</ul>
+<p>Each command goes through four checks before it is sent:</p>
+<figure><figcaption>Server/arm.js, line 105 <a class="tag" href="#p-api">Web API</a> <a class="tag" href="#p-mqtt">MQTT</a></figcaption><pre tabindex="0">armRoutes.post('/cmd', need('arm.move'), async (req, res) =&gt; {
+  const { action } = req.body ?? {};
+  if (!ACTIONS.includes(action)) throw new Refused(400, 'Unknown command');
+  if (stopped) throw new Refused(409, 'The arm is stopped. Release STOP first.');
+  if (control?.id !== req.user.id) throw new Refused(409, 'Take control first');
+  if (!link.armOnline()) throw new Refused(409, 'The arm is not online');
+  control.at = Date.now();
+  res.json({ result: await run(req.user, action, 'servosphere/arm/cmd', { action }) });
+});</pre></figure>
+<p>Then the app waits for the answer. Every command has its own id, so answers can't be mixed up.</p>
+<figure><figcaption>Server/arm.js, line 36 <a class="tag" href="#p-mqtt">MQTT</a></figcaption><pre tabindex="0"><i>// Send a command and wait: 'done', 'refused' or 'no answer'</i>
+async function send(topic, data) {
+  const id = randomUUID();
+  let timer;
+  const answer = new Promise((resolve) =&gt; {
+    waiting.set(id, resolve);
+    timer = setTimeout(() =&gt; resolve('no answer'), ANSWER_MS);
+  });
+  try {
+    await link.publish(topic, { id, ...data });
+    return await answer;
+  } finally {
+    clearTimeout(timer);
+    waiting.delete(id);
+  }
+}</pre></figure>
+<p>And the message itself expires, so a command that was stuck for a while is dropped instead of moving the arm by surprise:</p>
+<figure><figcaption>Server/index.js, line 217 <a class="tag" href="#p-mqtt">MQTT</a></figcaption><pre tabindex="0"><i>// A command that can't be delivered in 5 s is thrown away, so the arm never moves late</i>
+link.publish = async (topic, data) =&gt; {
+  if (!client.connected) throw new Refused(503, 'The server has no connection to the broker');
+  await client.publishAsync(topic, JSON.stringify({ ...data, ts: Date.now() }),
+    { qos: 1, properties: { messageExpiryInterval: 5 } });
+};</pre></figure>
+</section>
+
+<section id="alarms">
+<h2>Alarms</h2>
+<p>There are two levels: a <b>yellow</b> warning and a <b>red</b> alarm. The server checks every second, also when no page is open. These are the starting limits; they can be changed on the System page.</p>
+<div class="scroll"><table>
+<tr><th>Reading</th><th>Yellow</th><th>Red</th></tr>
+<tr><td>Air temperature</td><td>above 35 °C</td><td>below 0 or above 42 °C</td></tr>
+<tr><td>Humidity</td><td>below 30 or above 60 %</td><td>below 20 or above 80 %</td></tr>
+<tr><td>Servo voltage</td><td>below 5.5 or above 6.6 V</td><td>below 4.8 or above 7.2 V</td></tr>
+<tr><td>Motor current</td><td>above 6 A</td><td>above 10 A</td></tr>
+<tr><td>Gas</td><td>above 40 %</td><td>above 70 %</td></tr>
+<tr><td>Air quality</td><td>above 40 %</td><td>above 70 %</td></tr>
+</table></div>
+<p>A motor fault and a device that goes offline are red alarms too.</p>
+<figure><figcaption>Server/alarms.js, line 31 <a class="tag" href="#p-timer">Every-second check</a></figcaption><pre tabindex="0"><i>// Is a reading outside its limits?</i>
+export function limitHit(name, value) {
+  const { warn, alarm } = settings.sensors[name];
+  for (const [level, [low, high]] of [['alarm', alarm], ['warning', warn]]) {
+    if (value &gt; high) return { level, side: 'high', limit: high, value };
+    if (low !== null &amp;&amp; value &lt; low) return { level, side: 'low', limit: low, value };
+  }
+  return {};
+}</pre></figure>
+<ul>
+<li>An alarm clears only after <b>10 good seconds</b>. A value that jumps around its limit doesn't make a new alarm each time.</li>
+<li>If a yellow one becomes red, it needs to be seen again, even if someone had already acknowledged it.</li>
+<li>If the readings stop, the alarm says "not confirmed". It doesn't pretend that all is well.</li>
+<li>"Acknowledge" means <em>I have seen it</em>. It doesn't fix the cause.</li>
+</ul>
+</section>
+
+<section id="mail">
+<h2>Pop-ups and mails</h2>
+<p>Not everyone needs every alert. Alerts are grouped in four areas, and each area starts connected to the types that can do something about it.</p>
+<div class="scroll"><table>
+<tr><th>Area</th><th>Alerts</th><th>Goes to</th></tr>
+<tr><td>Gas and air</td><td>Gas, air quality</td><td>Safety officer</td></tr>
+<tr><td>Temperature and humidity</td><td>Temperature, humidity</td><td>Safety officer, technician</td></tr>
+<tr><td>Power and motors</td><td>Voltage, current, motor fault</td><td>Engineer, technician; operators get the alerts but not the tickets</td></tr>
+<tr><td>Devices and network</td><td>Gateway, sensor node, motors node</td><td>Technician</td></tr>
+</table></div>
+<p>The admin gets everything, and can pick other alerts for any single person. Some red alarms go to everybody, starting with gas. The whole decision is this:</p>
+<figure><figcaption>Server/areas.js, line 43 <a class="tag" href="#p-timer">Every-second check</a> <a class="tag" href="#p-smtp">Mail</a></figcaption><pre tabindex="0">export const alertsOf = (user) =&gt; (user.role === 'admin' ? KEYS : user.alerts ?? alertsOfType(user.role));
+export const getsAlert = (user, { key, level }) =&gt;
+  alertsOf(user).includes(key) || (level === 'alarm' &amp;&amp; everyone.includes(key));</pre></figure>
+<p>Read it as: you get an alert if it is on your list, <em>or</em> if it is red and on the list for everyone. Pop-ups and mails both follow this rule.</p>
+<h3>Not too many mails</h3>
+<ul>
+<li>Alerts that come within 3 seconds go in one mail.</li>
+<li>A person gets at most one alert mail every 15 seconds.</li>
+<li>The same alert isn't mailed again within 15 minutes.</li>
+<li>The app stops at 400 mails a day, because Gmail stops at 500.</li>
+<li>You confirm a new address with a 6-digit code. The admin can also set one for you, and then you get a notice.</li>
+</ul>
+<p>Each person chooses yellow and red, only red, or nothing. The admin can switch pop-ups and mails off per account.</p>
+</section>
+
+<section id="tickets">
+<h2>Repair tickets</h2>
+<p>One alert can be a coincidence. Several in a short time mean something needs fixing. So <b>3 alerts in one area within 10 minutes</b> open a ticket by themselves. The admin can change both numbers.</p>
+<figure><figcaption>Server/tickets.js, line 45 <a class="tag" href="#p-timer">Every-second check</a></figcaption><pre tabindex="0">recent[area] = [...recent[area], ...added].filter((alert) =&gt; now - alert.at &lt; rules.minutes * 60_000);
+if (recent[area].length &lt; rules.count) continue;
+const list = recent[area];
+recent[area] = [];
+const names = [...new Set(list.map(alertTitle))].join(', ');
+await create({ area, problem: `${list.length} alerts within ${rules.minutes} minutes: ${names}`, alerts: list });</pre></figure>
+<p>A ticket holds the problem, the alerts that caused it and all readings at that moment. Closing it asks two things: <b>who fixed it</b> and <b>how</b>.</p>
+<p>There is never more than one open automatic ticket per area. New alerts are added to the open one. The database guards this, even if two alerts arrive at the same instant:</p>
+<figure><figcaption>Server/migrations/004_tickets_mail_uptime.sql, line 24 <a class="tag" href="#p-sql">PostgreSQL</a></figcaption><pre tabindex="0"><i>-- Only one open automatic ticket per area</i>
+CREATE UNIQUE INDEX one_auto_ticket ON tickets (area) WHERE created_by IS NULL AND fixed_at IS NULL;</pre></figure>
+</section>
+
+<section id="export">
+<h2>Log, export and uptime</h2>
+<h3>Alert log</h3>
+<p>Every alert ever, with filters for dates, level and part, 100 per page. <b>Download Excel</b> saves all alerts that fit the filters as a real Excel file, with real dates, colors and how long each alert lasted. An Excel file is a ZIP file with a few XML files inside, so <code>xlsx.js</code> builds it without an extra library.</p>
+<h3>Export</h3>
+<p>Readings, alerts, tickets, uptime and activity as CSV files that open in Excel. Long periods are sent in pieces, so the server's memory doesn't fill up. One detail matters for safety: a text that starts like a formula gets a <code>'</code> in front, so Excel doesn't run it.</p>
+<figure><figcaption>Server/export.js, line 55 <a class="tag" href="#p-api">Web API</a></figcaption><pre tabindex="0"><i>// Text that starts like a formula gets a ' so Excel doesn't run it</i>
+function cell(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return String(value);
+  const text = /^[=+\-@\t\r]/.test(value) ? "'" + value : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}</pre></figure>
+<h3>Uptime</h3>
+<p>Every second, the app adds a second to each part that is online. The totals are saved once a minute, per hour. The System page shows the percentage for the last day, week and month.</p>
+</section>
+
+<section id="database">
+<h2>Database</h2>
+<p>Thirteen tables. The <code>migrations</code> files build them step by step, so a new server can get the same database.</p>
+<div class="scroll"><table>
+<tr><th>Table</th><th>Holds</th></tr>
+<tr><td><code>readings</code></td><td>Time and sensor values, stored as JSON. This one grows fast.</td></tr>
+<tr><td><code>devices</code></td><td>The device a reading belongs to</td></tr>
+<tr><td><code>camera_frames</code></td><td>Pictures of the last 7 days, about 4 GB if the camera never stops</td></tr>
+<tr><td><code>users</code></td><td>Name, password hash, type, mail address, which alerts</td></tr>
+<tr><td><code>role_permissions</code></td><td>Account types the admin has changed</td></tr>
+<tr><td><code>session</code></td><td>Who is logged in</td></tr>
+<tr><td><code>settings</code></td><td>Changed limits, names and texts</td></tr>
+<tr><td><code>options</code></td><td>Ticket rules, red alarms for everyone, start of the uptime count</td></tr>
+<tr><td><code>alarms</code></td><td>Every alert: start, end, worst value, who saw it</td></tr>
+<tr><td><code>tickets</code></td><td>Repair tickets</td></tr>
+<tr><td><code>notes</code></td><td>Repair notes</td></tr>
+<tr><td><code>uptime</code></td><td>Seconds online per part and hour</td></tr>
+<tr><td><code>audit_log</code></td><td>Who did what, and when. The name stays even if the account is deleted.</td></tr>
+</table></div>
+<p>For limits, texts and account types, the starting values are in the code and the database keeps only what was changed. So "reset" simply removes the change.</p>
+<p>Values never go straight into an SQL text. They are sent separately as <code>$1</code>, <code>$2</code>, so nobody can sneak in a command (SQL injection).</p>
+</section>
+
+<section id="dashboard">
+<h2>Dashboard</h2>
+<div class="scroll"><table>
+<tr><th>Page</th><th>Shows</th></tr>
+<tr><td>Overview</td><td>State of the system, devices and pulses, gauges, motors, active alarms</td></tr>
+<tr><td>History</td><td>Charts per sensor for any time, readings at a given time, limits, events, data export</td></tr>
+<tr><td>Arm &amp; camera</td><td>Live camera, take control, home, gripper, last command. Joints and macros are placeholders.</td></tr>
+<tr><td>Alarms</td><td>Three tabs: alerts now, alert log, repair tickets</td></tr>
+<tr><td>System</td><td>Connections, uptime, limits, names, notes, activity log</td></tr>
+<tr><td>Accounts</td><td>People, types and alerts. Admin only.</td></tr>
+</table></div>
+<p>The pages share four files, so a change is made once:</p>
+<ul>
+<li><code>shell.js</code> builds the frame: title, status bar with STOP, menu, pop-ups, the form window, light and dark.</li>
+<li><code>live.js</code> logs you in to the live data and handles alarms, STOP and your account.</li>
+<li><code>sensors.js</code> holds names and limits from the server.</li>
+<li><code>style.css</code> has all colors at the top. Change one there and it changes everywhere.</li>
+</ul>
+<h3>How a page stays live</h3>
+<p>Messages arrive over one WebSocket. <code>live.js</code> stores them in an object called <code>live</code>, then tells the page to redraw.</p>
+<figure><figcaption>Dashboard/live.js, line 285 <a class="tag" href="#p-ws">WebSocket</a> <a class="tag" href="#p-browser">Browser</a></figcaption><pre tabindex="0">socket.onmessage = (event) =&gt; {
+  const message = JSON.parse(event.data);
+  if (message.type === 'status') Object.assign(live.nodes, message.nodes);
+  if (message.type === 'pulse') live.pulses[message.node] = Date.now() - message.age;
+  if (message.type === 'alarms') useAlarms(message.alarms);
+  if (message.type === 'arm') live.arm = message;
+  if (message.type === 'camera') live.camera = Date.now() - message.age;
+  if (message.type === 'tickets') useTicket(message.added);
+  if (message.type === 'settings') attempt(async () =&gt; { me = await api('GET', '/me'); await loadSettings(); });
+  if (message.type === 'reading') {
+    const at = live.lastReading = Date.now();
+    const { motor, ...values } = message.values;
+    for (const name in values) live.values[name] = { value: values[name], at };
+    if (motor) live.motor = { value: motor, at };
+  }
+  refresh();
+};</pre></figure>
+<p>Each page only listens and draws, for example the overview:</p>
+<figure><figcaption>Dashboard/index.html, line 239 <a class="tag" href="#p-browser">Browser</a></figcaption><pre tabindex="0">document.addEventListener('live', () =&gt; {
+  drawSummary(); drawDevices(); drawGauges(); drawArm(); drawSensors(); drawAlarms();
+});</pre></figure>
+<p>If the connection drops, the page says so and tries again every 3 seconds. A reading older than 10 seconds is shown as "No data", never as if it were fresh.</p>
+<h3>Safe texts</h3>
+<p>Names and notes are typed by people. Before they go on a page, <code>esc()</code> makes them harmless, so nobody can hide a script in a name.</p>
+<figure><figcaption>Dashboard/sensors.js, line 14 <a class="tag" href="#p-browser">Browser</a></figcaption><pre tabindex="0"><i>// Names and notes are typed by people, so make them safe to put in the page</i>
+const esc = (text) =&gt; String(text).replace(/[&amp;&lt;&gt;"']/g, (c) =&gt; `&amp;#${c.charCodeAt(0)};`);</pre></figure>
+</section>
+
+<section id="api">
+<h2>API list</h2>
+<p>All addresses start with <code>/api</code>. Everything except login needs an account. The camera uses its own secret key instead.</p>
+<div class="scroll"><table>
+<tr><th>Address</th><th>For</th></tr>
+<tr><td><code>POST /login</code>, <code>/logout</code>, <code>/password</code></td><td>Your login</td></tr>
+<tr><td><code>GET /me</code></td><td>Who am I, and what may I do</td></tr>
+<tr><td><code>GET /history</code></td><td>Last 24 hours</td></tr>
+<tr><td><code>GET /history/period</code>, <code>/history/moment</code></td><td>A time you pick, and all sensors at one moment</td></tr>
+<tr><td><code>POST /camera/frame</code></td><td>A picture from the camera</td></tr>
+<tr><td><code>GET /camera/live</code></td><td>Live view</td></tr>
+<tr><td><code>GET /settings</code>, <code>PUT /settings/…</code></td><td>Limits, names and texts</td></tr>
+<tr><td><code>POST /arm/control</code>, <code>/stop</code>, <code>/release</code>, <code>/cmd</code></td><td>The arm</td></tr>
+<tr><td><code>POST /alarms/ack</code>, <code>GET /alarms/log</code></td><td>Alarms</td></tr>
+<tr><td><code>GET</code> and <code>POST /tickets</code>, <code>POST /tickets/:id/fix</code>, <code>PUT /tickets/rules</code></td><td>Repair tickets</td></tr>
+<tr><td><code>GET</code> and <code>PUT /mail</code>, <code>POST /mail/confirm</code></td><td>Your alert mails</td></tr>
+<tr><td><code>GET /uptime</code>, <code>GET /export/:what</code>, <code>/export/alerts.xlsx</code></td><td>Uptime and downloads</td></tr>
+<tr><td><code>/notes</code>, <code>GET /log</code>, <code>GET /details</code></td><td>Notes, activity log, server details</td></tr>
+<tr><td><code>/users</code>, <code>/users/types</code>, <code>/users/everyone</code></td><td>Accounts, admin only</td></tr>
+</table></div>
+</section>
+
+<section id="security">
+<h2>Security</h2>
+<ul>
+<li><b>Encrypted links.</b> HTTPS for the site and TLS for MQTT.</li>
+<li><b>No anonymous access.</b> Mosquitto asks for a login, and the dashboard shows no data without one.</li>
+<li><b>Checked twice.</b> The page hides what you may not do, and the server refuses it.</li>
+<li><b>A key for the camera.</b> Without the secret key, nobody can send pictures. Only logged-in people see them.</li>
+<li><b>Hidden inside.</b> The database and the Node app can't be reached from the internet.</li>
+<li><b>Secrets stay on the server.</b> The code is public on GitHub, but the passwords are not in it.</li>
+<li><b>Everything is logged.</b> Every change and arm command has a name and a time.</li>
+</ul>
+<p>To be honest about it: STOP on the site depends on the internet. It is an extra, not a replacement for a real power switch. The page says so too when the arm doesn't answer.</p>
+</section>
+
+<section id="testing">
+<h2>Testing and updates</h2>
+<p>We never try things on the live site first. For each big change:</p>
+<ol>
+<li>A copy of the app runs on the server with its own test database and fake devices.</li>
+<li>Scripts try what should work and what must be refused. The last round, on 30 December, had 459 server checks, plus checks in a real browser at computer and phone sizes. All passed. One known problem is still open: if Mosquitto is down, STOP can't be sent, but the page shows "STOP is on". Then use the power switch.</li>
+<li>The live version is backed up.</li>
+<li>The new files go live, the app restarts, and we compare the live files with ours.</li>
+</ol>
+<p>Shared files are loaded as <code>style.css?v=7</code>. Raising the number makes every browser fetch the new version instead of an old saved one.</p>
+<p><b>Not tested yet:</b> the real arm, and restarting the whole server. A real sensor board and the real camera have sent data, but our tests used fake ones. On a phone hotspot the real camera was slow: 6 to 12 seconds per picture.</p>
+</section>
+
+<section id="missing">
+<h2>Not built yet</h2>
+<ul>
+<li><b>Macros:</b> record a movement and play it again. The design is written.</li>
+<li><b>Saved pictures:</b> they are in the database, but there is no page to look at them yet.</li>
+<li><b>Live arm data:</b> joint angles, current per motor, arm temperature and rotation.</li>
+<li><b>Limits per motor:</b> they can be edited and are stored, but the motors node doesn't use them yet.</li>
+</ul>
+</section>
+
+<section id="questions">
+<h2>Likely questions</h2>
+<details><summary>Why doesn't Mosquitto write to the database directly?</summary><p>Mosquitto only passes messages on. Something has to check values, permissions and limits, and that is the Node app. For the arm it matters even more: a command must be allowed, logged and answered.</p></details>
+<details><summary>What happens if the internet goes down?</summary><p>The dashboard shows "No connection". The joystick still works, because it talks to the arm by radio and not through the server. Readings from that time are not saved.</p></details>
+<details><summary>What if the server restarts?</summary><p>The app loads its settings, account types and open alarms from the database, then connects again. Logged-in people stay logged in, because sessions are in the database too.</p></details>
+<details><summary>What if two people control the arm at once?</summary><p>They can't. The second one sees who is in control. STOP is the exception and always works for those who may press it.</p></details>
+<details><summary>Why PostgreSQL and not a time-series database?</summary><p>We need accounts, tickets and logs as well as readings, and one database does it all. With an index on the time, 200,000 readings export in about 2.4 seconds.</p></details>
+<details><summary>Can someone see data by opening a page's address?</summary><p>They get an empty page and are sent to the login. The data comes from the API, and the API answers 401 without a session.</p></details>
+<details><summary>Do we need Docker?</summary><p>Not on the live server. In the repository it runs the dashboard pages on a PC with one command.</p></details>
+</section>
+
+</main>
+<script>
+// Theme
+const root = document.documentElement;
+root.classList.add('js');
+document.getElementById('theme').onclick = () => {
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark';
+};
+// Stories on the diagram
+const flows = [...document.querySelectorAll('.flow')], tabs = document.getElementById('flow-tabs');
+const canvas = document.querySelector('.canvas'), prev = document.getElementById('prev'), next = document.getElementById('next');
+let flow = 0, step = 0;
+function show() {
+  flows.forEach((el, i) => el.classList.toggle('open', i === flow));
+  [...tabs.children].forEach((el, i) => el.setAttribute('aria-pressed', i === flow));
+  const items = [...flows[flow].querySelectorAll('li')];
+  items.forEach((el, i) => { el.classList.toggle('now', i === step); i === step ? el.setAttribute('aria-current', 'step') : el.removeAttribute('aria-current'); });
+  const on = items[step].dataset.on.split(' ');
+  document.querySelectorAll('svg [data-id]').forEach((el) => el.classList.toggle('on', on.includes(el.dataset.id)));
+  prev.disabled = step === 0;
+  next.textContent = step === items.length - 1 ? 'Start again' : 'Next step';
+  // Small screens: bring the lit parts into view
+  const lit = [...document.querySelectorAll('svg g.on')].map((el) => el.getBoundingClientRect()), box = canvas.getBoundingClientRect();
+  const middle = (Math.min(...lit.map((r) => r.left)) + Math.max(...lit.map((r) => r.right))) / 2;
+  canvas.scrollLeft += middle - (box.left + box.width / 2);
+}
+flows.forEach((el, i) => {
+  const tab = document.createElement('button');
+  tab.textContent = el.dataset.name;
+  tab.onclick = () => { flow = i; step = 0; show(); };
+  tabs.append(tab);
+  el.querySelectorAll('li').forEach((li, n) => { li.onclick = () => { step = n; show(); }; });
+});
+prev.onclick = () => { step = Math.max(0, step - 1); show(); };
+next.onclick = () => { step = (step + 1) % flows[flow].querySelectorAll('li').length; show(); };
+show();
+// Mark the section you are reading
+const links = [...document.querySelectorAll('.side a')], parts = links.map((a) => document.querySelector(a.hash));
+function mark() {
+  let i = parts.findLastIndex((el) => el.getBoundingClientRect().top < 140);
+  if (innerHeight + scrollY >= document.body.scrollHeight - 4) i = parts.length - 1;
+  links.forEach((a, n) => a.classList.toggle('now', n === Math.max(0, i)));
+}
+addEventListener('scroll', mark, { passive: true });
+mark();
+</script>
+</body>
+</html>
